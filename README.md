@@ -103,6 +103,29 @@ and the SOF IPC/topology traffic while audio was actually playing, then port tha
 register-for-register into an IOKit kext + CoreAudio HAL plugin. Comments in the
 source cite the exact upstream Linux register values and sequences they came from.
 
+## Linux hardware diagnostics
+
+To collect the information needed to assess another laptop, boot a recent Linux
+live USB and run the diagnostic script:
+
+```sh
+bash scripts/check-linux-audio.sh
+```
+
+It saves a timestamped report in the current directory. You can also provide an
+output path as the first argument. The report includes PCI IDs and bound drivers,
+SOF/SST kernel messages, firmware/topology filenames, codecs, and ALSA playback
+and capture endpoints. It does not install drivers or upload data. Review the
+report for system details before sharing it. At interactive prompts you can
+optionally play a short speaker tone and record/play back five seconds from the
+default microphone input; the temporary recording is removed when the script
+exits.
+
+The script provides evidence, not a definitive compatibility verdict. This
+project currently matches the Comet Lake controller PCI ID `8086:02c8` and uses
+Comet Lake SOF firmware; a different controller/platform needs a proper port,
+and matching a PCI ID alone is not sufficient.
+
 ## Credits
 
 - **Sound Open Firmware (SOF)** — the DSP firmware (`sof-cml.ri`), © Intel, BSD-3-Clause.
