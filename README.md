@@ -142,10 +142,14 @@ the card again. Treat those as diagnostic experiments, not proof that all
 routes work or that the forced quirks are a final configuration.
 
 See [the Infinix porting handoff](docs/PORTING-INFINIX-INBOOK-X2.md) for the
-evidence summary, known unknowns, and a staged continuation plan. The source
-report is [here](docs/reports/cmlsofaudio-linux-report-20261213-171008.txt);
-it contains machine identifiers and extensive kernel logs, so review it before
-sharing publicly.
+evidence summary, known unknowns, and a staged continuation plan. The
+[Ice Lake porting guide](docs/PORTING-ICELAKE.md) turns that plan into a
+file-by-file implementation checklist: PCI/firmware changes, ES8336 and I2C
+work, ICL topology/pipelines, GPIO, capture format, and milestone acceptance
+criteria. The source report is
+[here](docs/reports/cmlsofaudio-linux-report-20261213-171008.txt); it contains
+machine identifiers and extensive kernel logs, so review it before sharing
+publicly.
 
 ## Credits
 
@@ -161,3 +165,4 @@ sharing publicly.
 - `kext/CmlSOFAudio/Firmware/sof-cml.ri`: BSD-3-Clause (see [`LICENSE.sof`](LICENSE.sof)).
 
 See [`NOTICE`](NOTICE) for full attributions.
+  

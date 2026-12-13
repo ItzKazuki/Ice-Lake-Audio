@@ -12,6 +12,8 @@ Linux report is useful evidence that the controller and an ES8336 sound card
 can initialize under Linux. It does not establish that the current C1030 kext,
 firmware, topology, or codec sequences work on this laptop.
 
+For the code-level checklist, see the [Ice Lake porting guide](PORTING-ICELAKE.md).
+
 ## Report and Machine
 
 Source: [Linux diagnostic report](reports/cmlsofaudio-linux-report-20261213-171008.txt),
