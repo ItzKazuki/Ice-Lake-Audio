@@ -14,6 +14,8 @@ the macOS kext, firmware, topology, or codec sequences work on this laptop.
 and capture return `kIOReturnUnsupported`.
 
 For the code-level checklist, see the [Ice Lake porting guide](PORTING-ICELAKE.md).
+For the exact target measurements still needed and how to collect them, see
+[Target data collection](TARGET-DATA-COLLECTION.md).
 
 ## Report and Machine
 
@@ -94,11 +96,15 @@ must not be assumed compatible with Ice Lake.
    speakers, headphone insertion/removal, built-in microphone, headset
    microphone, and each relevant external display audio route. Record what is
    audibly verified, not only whether a command returned successfully.
-2. **Collect the Linux reference state.** Save exact kernel/package versions,
-   codec identity and I2C address, ACPI/NHLT tables, UCM configuration, mixer
-   controls before/after route changes, and focused SOF/ASoC logs. Determine
-   what the `0x80` headphone-GPIO quirk changes and reproduce tests without
-   experimental overrides.
+2. **Collect the Linux reference state.** Run
+   `sudo bash scripts/collect-target-data.sh --trace` and archive the result.
+   Save exact kernel/package versions, codec identity and I2C address,
+   ACPI/NHLT tables, UCM configuration, mixer controls before/after route
+   changes, and focused SOF/ASoC logs. Determine what the `0x80`
+   headphone-GPIO quirk changes and reproduce tests without experimental
+   overrides. See [Target data collection](TARGET-DATA-COLLECTION.md) for the
+   item-by-item mapping, including the topology constants that are already
+   known.
 3. **Trace the upstream implementation.** Inspect the matching Linux Ice Lake
    SOF platform code and ES8336 machine driver/topology. Document DSP boot,
    IPC version and payloads, SSP clock/frame configuration, codec I2C setup,

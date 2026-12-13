@@ -38,10 +38,13 @@ Implemented:
 
 Not implemented:
 
-- ICL topology/component IDs and the SSP0 DAI_CONFIG.
+- Applying the decoded topology: component/pipeline/PCM IDs and the SSP0
+  DAI_CONFIG are known (see
+  [Target data collection](TARGET-DATA-COLLECTION.md#1-already-answered-by-the-shipped-topology)),
+  but no IPC graph is built yet.
 - ES8336 register initialization, speaker/headphone routing, jack detection.
 - Ice Lake GPIO resources for speaker enable and jack detect.
-- Capture format and the HAL plugin's capture conversion.
+- Capture conversion, including the measured channel map.
 - Any hardware load, sleep/wake, or audible-audio validation.
 
 ## Why this is not a PCI-ID-only change
@@ -58,7 +61,7 @@ Ice Lake differs from Comet Lake in every area that matters:
 | I2C controller | `8086:02c5` (I2C4) | `8086:34c5` (I2C4) |
 | Microphone | 4-channel PDM DMIC | NHLT reports **0 DMICs**; capture is codec-side |
 | GPIO | hard-coded PCH community address and pad | must come from ACPI / ICL GPIO |
-| Host capture format | 4ch S32 | must be read from Linux `hw_params` |
+| Host capture format | 4ch S32 | topology limits it to 48 kHz, 2ch, S16/S24/S32_LE; measured map pending |
 
 The shared “SSP0” label does **not** mean the clocking, codec setup, topology,
 or register sequences match.
@@ -163,9 +166,10 @@ Remaining:
 - Port only the registers used by the Linux `es8336` + `sof_es8336` path.
 - Implement speaker/headphone routing and jack detection from the actual
   machine driver/GPIO resources.
-- Note that ES8336 is a 16-bit-register/8-bit-address codec; the inherited
-  `i2cWrite16()` helper writes a 16-bit register address. Verify the codec's
-  addressing mode and adjust the helper for ES8336 before using it.
+- ES8336 uses an 8-bit register address and 8-bit data (`reg_bits = 8`,
+  `val_bits = 8`, `max_register = 0x53` in Linux `es8316.c`). The inherited
+  `i2cWrite16()` helper sends a 16-bit register address and is wrong for this
+  codec; replace it with an 8-bit register helper before writing any register.
 
 For the first milestone, a fixed output route with no jack hot-swap is
 acceptable. Add jack detection only after basic playback works.
@@ -181,7 +185,10 @@ Current references:
 
 Remaining:
 
-- Decode `sof-icl-es8336-ssp0.tplg` and use its actual component/pipeline IDs.
+- Use the decoded `sof-icl-es8336-ssp0.tplg` values from
+  [Target data collection](TARGET-DATA-COLLECTION.md#1-already-answered-by-the-shipped-topology):
+  pipeline 1 playback / 2 capture, buffers 768 bytes, PGA and DAI UUIDs, and
+  the SSP0 hw config (I2S, 19.2 MHz MCLK, 2.4 MHz BCLK, 2 x 25-bit slots).
   Do not reuse the old CML IDs even if the numeric values look plausible.
 - Start with **one SSP0 playback graph only**, for example:
   `PCM host → buffer → SSP0 DAI → ES8336`.
@@ -220,8 +227,13 @@ Current references:
 
 Remaining:
 
-- Take the channel count, sample format, and period size from
-  `arecord --dump-hw-params` and the decoded topology.
+- The topology already fixes capture at 48 kHz, 2 channels, S16/S24/S32_LE
+  with a 65536-byte buffer; the remaining question is the measured channel map
+  (which channel carries the built-in microphone) and whether ES8336 needs a
+  different runtime format.
+- Collect that with `arecord --dump-hw-params` plus a recorded sample as
+  described in
+  [Target data collection](TARGET-DATA-COLLECTION.md#44-capture-path-item-5).
 - ES8336 analog capture is not the old 4-channel PDM DMIC path. Expect a
   different HDA stream format and a different conversion in the plugin.
 - Update both the kext constants and the plugin conversion together; a mismatch
@@ -284,12 +296,17 @@ Lake machine.
 
 ## Open questions to resolve before coding
 
+Answered by the shipped topology (do not re-open without new evidence): MCLK
+19.2 MHz, BCLK 2.4 MHz, 2 x 25-bit slots at 48 kHz, and 8-bit ES8336 register
+addressing. See
+[Target data collection](TARGET-DATA-COLLECTION.md#1-already-answered-by-the-shipped-topology).
+
+Still open:
+
 - Exact ES8336 I2C address and required register sequence for this board.
-- ES8336 register addressing width and the correct I2C transfer helper.
 - Whether the board uses ES8336 internal jack detection or a GPIO line, and the
   polarity/active state.
 - The correct speaker-enable GPIO and amplifier power sequence.
-- MCLK frequency and BCLK ratio for 48 kHz on this board.
 - Whether the NHLT zero-DMIC result is accurate for all board variants.
 - Whether Ice Lake's HDA DMA/IPC3 register layout and SRAM windows match the
   inherited CNL-style implementation.
@@ -300,7 +317,8 @@ Lake machine.
 
 Attach or link:
 
-- `docs/reports/…` output from `scripts/check-linux-audio.sh`.
+- `docs/reports/…` output from `scripts/collect-target-data.sh` (structured
+  artifacts) and `scripts/check-linux-audio.sh` (overview report).
 - `sof-icl.ri` version and `sof-icl-es8336-ssp0.tplg`.
 - Decoded topology (component/pipeline/PCM IDs and DAI config).
 - `acpidump`, `lspci -nn`, `i2cdetect -y 4`.

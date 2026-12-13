@@ -112,36 +112,34 @@ sudo launchctl kickstart -kp system/com.apple.audio.coreaudiod
 The short version; details and acceptance criteria are in
 [`docs/PORTING-ICELAKE.md`](docs/PORTING-ICELAKE.md):
 
-1. Decode `sof-icl-es8336-ssp0.tplg` on the target machine and extract
-   component/pipeline/PCM IDs plus the SSP0 DAI_CONFIG.
-2. Port ES8336 initialization from Linux `es8336.c` / `sof_es8336.c`, starting
-   with the confirmed I2C address and `i2cdetect` results.
+1. ~~Decode `sof-icl-es8336-ssp0.tplg` and extract component/pipeline/PCM IDs
+   plus the SSP0 DAI_CONFIG.~~ Done offline; values are recorded in
+   [`docs/TARGET-DATA-COLLECTION.md`](docs/TARGET-DATA-COLLECTION.md).
+2. Collect the codec I2C address, register width/init sequence, GPIO mapping,
+   jack interrupt, and confirmed capture map from the laptop, then port
+   ES8336 initialization from Linux `es8316.c` / `sof_es8336.c`.
 3. Map Ice Lake GPIOs for speaker enable and jack detect (do not reuse Comet
    Lake GPIO bases).
-4. Measure the real capture format and update the HAL plugin conversion.
+4. Confirm the capture channel map and update the HAL plugin conversion.
 5. Validate load, playback, capture, and sleep/wake on the laptop.
 
 ## Linux hardware diagnostics
 
-To collect the information needed to continue the port, boot a recent Linux
-live USB and run the diagnostic script:
+To collect the information needed to continue the port, boot Linux on the
+laptop (or a recent live USB) and run the read-only collector as root:
 
 ```sh
-bash scripts/check-linux-audio.sh
+sudo bash scripts/collect-target-data.sh
 ```
 
-It saves a timestamped report in the current directory. You can also provide an
-output path as the first argument. The report includes PCI IDs and bound drivers,
-SOF/SST kernel messages, firmware/topology filenames, codecs, and ALSA playback
-and capture endpoints. It does not install drivers or upload data. Review the
-report for system details before sharing it. At interactive prompts you can
-optionally play a short speaker tone and record/play back five seconds from the
-default microphone input; the temporary recording is removed when the script
-exits.
+It writes a timestamped directory with ACPI tables, I2C/GPIO/ALSA state,
+firmware hashes, and audio logs; `--trace` adds an I2C transfer trace during a
+test tone. [`docs/TARGET-DATA-COLLECTION.md`](docs/TARGET-DATA-COLLECTION.md)
+explains what each artifact is used for.
 
-The script provides evidence, not a definitive compatibility verdict. Matching a
-PCI ID alone is not sufficient; the firmware, topology, codec, and GPIO paths all
-have to match.
+`scripts/check-linux-audio.sh` remains available for a human-readable overview
+report. Neither script installs drivers, changes the mixer, or uploads data.
+Review both artifacts for system details before sharing them.
 
 ## Credits
 

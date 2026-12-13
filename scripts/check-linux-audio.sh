@@ -12,7 +12,7 @@ if [[ $# -gt 1 ]]; then
     exit 2
 fi
 
-REPORT=${1:-"$PWD/cmlsofaudio-linux-report-$(date +%Y%m%d-%H%M%S).txt"}
+REPORT=${1:-"$PWD/iclsofaudio-linux-report-$(date +%Y%m%d-%H%M%S).txt"}
 if [[ -e "$REPORT" ]]; then
     printf 'Refusing to overwrite existing file: %s\n' "$REPORT" >&2
     exit 1
@@ -86,11 +86,11 @@ else
 fi
 
 section "Current-project PCI match"
-if printf '%s\n' "$PCI_INFO" | grep -qi '8086:02c8'; then
-    printf 'Found 8086:02c8, the exact PCI ID currently matched by this project.\n'
+if printf '%s\n' "$PCI_INFO" | grep -qi '8086:34c8'; then
+    printf 'Found 8086:34c8, the exact PCI ID currently matched by this project.\n'
     printf 'This is only an ID match; it does not establish full hardware compatibility.\n'
 else
-    printf 'Did not find 8086:02c8, the exact PCI ID currently matched by this project.\n'
+    printf 'Did not find 8086:34c8, the exact PCI ID currently matched by this project.\n'
     printf 'A different controller ID requires at least a PCI/personality adaptation.\n'
 fi
 
@@ -212,7 +212,7 @@ else
 fi
 
 section "Initial evidence summary (not a compatibility verdict)"
-if printf '%s\n' "$PCI_INFO" | grep -qi '8086:02c8'; then
+if printf '%s\n' "$PCI_INFO" | grep -qi '8086:34c8'; then
     printf '* Controller ID: matches this project's current PCI match.\n'
 else
     printf '* Controller ID: does not match this project's current PCI match; porting is likely needed.\n'
