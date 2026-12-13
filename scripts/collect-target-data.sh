@@ -6,7 +6,9 @@
 #   sudo bash scripts/collect-target-data.sh [--probe] [--trace] [outdir]
 #
 # --probe  additionally scan I2C bus 4 (SMBus read-byte probes).
-# --trace  record the i2c ftrace subsystem while playing a short test tone.
+# --trace  record i2c traffic during a short test tone (trace-cmd if present,
+#          otherwise the kernel ftrace files directly, which works on a live
+#          image where trace-cmd is not installed).
 #
 # The script never writes to the codec, never changes the mixer, and never
 # installs packages. Everything it gathers is written under <outdir>.
@@ -20,6 +22,7 @@ umask 077
 PROBE=0
 TRACE=0
 OUT=""
+OUT_GIVEN=0
 
 usage() {
     awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
@@ -38,6 +41,7 @@ while [[ $# -gt 0 ]]; do
                 exit 2
             fi
             OUT=$1
+            OUT_GIVEN=1
             shift
             ;;
     esac
@@ -53,8 +57,24 @@ if [[ -e "$OUT" ]]; then
     printf 'Refusing to reuse existing path: %s\n' "$OUT" >&2
     exit 1
 fi
-mkdir -p "$OUT/acpi/dsl" "$OUT/i2c" "$OUT/gpio" "$OUT/alsa" \
-         "$OUT/firmware" "$OUT/trace" 2>/dev/null || exit 1
+if ! mkdir -p "$OUT/acpi/dsl" "$OUT/i2c" "$OUT/gpio" "$OUT/alsa" \
+             "$OUT/firmware" "$OUT/trace" 2>/dev/null; then
+    # Live sessions often start in a read-only or root-owned directory.
+    if [[ $OUT_GIVEN -eq 0 ]]; then
+        OUT="$HOME/icl-target-data-$(date +%Y%m%d-%H%M%S)"
+        mkdir -p "$OUT/acpi/dsl" "$OUT/i2c" "$OUT/gpio" "$OUT/alsa" \
+                 "$OUT/firmware" "$OUT/trace" 2>/dev/null || exit 1
+        printf 'Falling back to writable location: %s\n' "$OUT"
+    else
+        printf 'Cannot create output directory: %s\n' "$OUT" >&2
+        exit 1
+    fi
+fi
+
+# Live images do not always mount debugfs; regmap/gpio/pinctrl live there.
+if [[ ! -e /sys/kernel/debug/regmap && "$(id -u)" -eq 0 ]]; then
+    mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null || true
+fi
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
@@ -250,24 +270,58 @@ fi
 } >"$OUT/firmware/firmware.txt" 2>&1
 
 # --- optional I2C trace ---------------------------------------------------
+play_tone() {
+    if have speaker-test; then
+        speaker-test -D default -t sine -f 440 -l 1 -c 2 >/dev/null 2>&1
+    elif have aplay && [[ -f /usr/share/sounds/alsa/Front_Center.wav ]]; then
+        aplay -D default /usr/share/sounds/alsa/Front_Center.wav >/dev/null 2>&1
+    else
+        sleep 3
+    fi
+}
+
+find_tracefs() {
+    local d
+    for d in /sys/kernel/tracing /sys/kernel/debug/tracing; do
+        [[ -w "$d/events/i2c/enable" ]] && { printf '%s\n' "$d"; return 0; }
+    done
+    return 1
+}
+
 if [[ $TRACE -eq 1 ]]; then
     if have trace-cmd; then
-        (
-            if have speaker-test; then
-                speaker-test -D default -t sine -f 440 -l 1 -c 2 >/dev/null 2>&1
-            elif have aplay && [[ -f /usr/share/sounds/alsa/Front_Center.wav ]]; then
-                aplay -D default /usr/share/sounds/alsa/Front_Center.wav >/dev/null 2>&1
-            fi
-        ) &
+        play_tone &
         timeout 20 trace-cmd record -e i2c -o "$OUT/trace/i2c.dat" \
             >"$OUT/trace/record.log" 2>&1 || true
         wait
         trace-cmd report "$OUT/trace/i2c.dat" >"$OUT/trace/i2c-report.txt" 2>&1 ||
             printf '[note] trace-cmd report failed; see trace/record.log\n' \
                 >>"$OUT/trace/i2c-report.txt"
+    elif tracefs=$(find_tracefs); then
+        # No trace-cmd (usual on a live image): use the kernel tracing files.
+        printf 0 >"$tracefs/tracing_on" 2>/dev/null
+        printf '' >"$tracefs/trace" 2>/dev/null
+        if printf 1 >"$tracefs/events/i2c/enable" 2>/dev/null; then
+            printf 1 >"$tracefs/tracing_on" 2>/dev/null
+            play_tone
+            printf 0 >"$tracefs/tracing_on" 2>/dev/null
+            printf 0 >"$tracefs/events/i2c/enable" 2>/dev/null
+            {
+                printf '# source: %s\n' "$tracefs"
+                printf '# clock: %s\n' "$(cat "$tracefs/trace_clock" 2>/dev/null)"
+                cat "$tracefs/trace"
+            } >"$OUT/trace/i2c-report.txt" 2>&1
+            if ! grep -q 'i2c_' "$OUT/trace/i2c-report.txt" 2>/dev/null; then
+                printf '\n[note] no i2c events captured; the codec may not have been touched\n' \
+                    >>"$OUT/trace/i2c-report.txt"
+            fi
+        else
+            append_text trace/i2c-report.txt \
+                "[skipped] cannot enable i2c tracing (needs root and an i2c ftrace event)"
+        fi
     else
         append_text trace/i2c-report.txt \
-            "[skipped] trace-cmd is not installed (sudo apt install trace-cmd)"
+            "[skipped] trace-cmd missing and i2c ftrace events unavailable"
     fi
 else
     append_text trace/i2c-report.txt "[skipped] re-run with --trace to record I2C traffic"
@@ -278,7 +332,17 @@ fi
     printf 'Target data collection summary\n'
     printf 'Generated: %s\n\n' "$(date -Is 2>/dev/null || date)"
     printf 'Host: %s\n' "$(cat /sys/class/dmi/id/product_name 2>/dev/null || echo unknown)"
-    printf 'Kernel: %s\n\n' "$(uname -r)"
+    printf 'Kernel: %s\n' "$(uname -r)"
+    printf 'Running as uid: %s\n' "$(id -u)"
+    if [[ "$(id -u)" -ne 0 ]]; then
+        printf 'WARNING: not root; ACPI tables, debugfs, regmap and tracing may be incomplete.\n'
+    fi
+    if grep -qE 'boot=casper|rd\.live\.image|live-media' /proc/cmdline 2>/dev/null; then
+        printf 'Session: live image (kernel/tools may differ from the installed system)\n'
+    else
+        printf 'Session: installed system\n'
+    fi
+    printf '\n'
 
     if lspci -nn 2>/dev/null | grep -qi '8086:34c8'; then
         printf 'Audio controller 8086:34c8: present\n'

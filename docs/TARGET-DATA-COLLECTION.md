@@ -143,11 +143,62 @@ gpio/gpioinfo.txt           all GPIO chips with line names and consumers
 gpio/pinmux-pins.txt        pinctrl pin ownership per controller
 alsa/*.txt                  cards, PCMs, hw params, amixer contents, UCM dump
 firmware/*.txt              firmware/topology paths, hashes, module parameters
-trace/i2c-report.txt        decoded I2C reads/writes (with --trace)
+trace/i2c-report.txt        decoded I2C reads/writes (--trace, trace-cmd or ftrace)
 ```
 
 The output contains ACPI tables, DMI serial numbers, and machine identifiers.
 Treat it like `docs/reports/` artifacts: keep it private unless it is redacted.
+
+### 3.1 Running from a live USB
+
+A live session works; the script degrades gracefully instead of failing when
+optional tools are missing.
+
+1. **Prepare the stick on the development machine.** Copy the repository (or at
+   least `scripts/collect-target-data.sh`) onto a writable FAT/exFAT partition.
+   Network access on the target is not required.
+2. **Boot the live image and open a terminal**, then `cd` into that directory.
+3. **Run the collector as root.** On Ubuntu live, `sudo` is passwordless.
+
+   ```sh
+   cd /media/*/CmlSOFAudio        # adjust to the mounted stick
+   sudo bash scripts/collect-target-data.sh --trace
+   # or write the result straight to the stick:
+   sudo bash scripts/collect-target-data.sh --trace /media/*/LABEL/icl-target-data
+   ```
+
+   If the current directory is not writable, the script falls back to
+   `~/icl-target-data-<timestamp>` and prints the new path. Use `lsblk` to find
+   the mount point; the explicit output argument is the safest option.
+
+What differs on a live image:
+
+- `trace-cmd`, `acpica-tools`, `i2c-tools`, and `gpiod` are often not installed.
+  The script records `[skipped]` for those parts, and `--trace` falls back to
+  the kernel tracing files directly (`/sys/kernel/tracing` or
+  `/sys/kernel/debug/tracing`), so an I2C trace is still captured.
+- Raw ACPI tables are copied from `/sys/firmware/acpi/tables` without any
+  tooling. Disassembly can happen later, for example on macOS with
+  `brew install acpica` followed by `iasl -d DSDT SSDT1 ...`.
+- debugfs is mounted by the script if it is missing
+  (`mount -t debugfs debugfs /sys/kernel/debug`), otherwise regmap, GPIO, and
+  pinctrl snapshots would be empty.
+- The live kernel may differ from the installed system's kernel. The summary
+  records `uname -r` and whether the session looks like a live image, so keep
+  that distinction when comparing runs.
+- If the image ships no SOF firmware or topology, the card will not register
+  and `dmesg` will show a firmware load failure. The ACPI, GPIO, I2C address,
+  and PCI data are still valid; only the ALSA/capture observations have to be
+  repeated on the installed system.
+
+Installing the missing tools inside the live session is possible when network
+access exists, but nothing persists after reboot:
+
+```sh
+sudo apt-get update
+sudo apt-get install -y trace-cmd acpica-tools i2c-tools gpiod alsa-utils
+```
+
 
 ## 4. Manual collection, item by item
 
