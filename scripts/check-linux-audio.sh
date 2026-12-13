@@ -184,7 +184,7 @@ else
         read -r -p 'Record 5 seconds from the default input and play it back? [y/N] ' answer
         case "$answer" in
             [yY]|[yY][eE][sS])
-                MIC_TEST=$(mktemp "${TMPDIR:-/tmp}/cmlsofaudio-mic-test.XXXXXX") || {
+                MIC_TEST=$(mktemp "${TMPDIR:-/tmp}/iclsofaudio-mic-test.XXXXXX") || {
                     printf '[Could not create temporary microphone test file.]\n'
                 }
                 if [[ -n "$MIC_TEST" ]]; then

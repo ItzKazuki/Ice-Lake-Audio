@@ -1,46 +1,156 @@
 # IclSOFAudio
 
-A macOS audio driver for the **Infinix INBOOK X2** (Intel Ice Lake-LP) running as
-a Hackintosh. It targets the machine's Intel **SOF** (Sound Open Firmware) audio
-DSP and its **ES8336** codec on SSP0.
+A macOS audio driver for the **Infinix INBOOK X2** (Intel Ice Lake-LP). It
+targets the machine's Intel **SOF** (Sound Open Firmware) audio DSP and its
+**ES8336** codec on SSP0.
 
-> ⚠️ **Experimental / work in progress — no audio yet.** The Ice Lake
-> controller, firmware boot, and I2C plumbing are in place, but topology,
-> ES8336 routing, GPIO, and capture are not implemented. The device will appear
-> to CoreAudio but will not produce sound. This is an unofficial driver for
-> unofficial (Hackintosh) macOS installs, not affiliated with Apple, Intel,
-> Infinix, or the SOF project. Use at your own risk.
+> ⚠️ **Experimental / work in progress — no audio yet.** PCI matching, SOF
+> firmware boot, and LPSS I2C4 bring-up are implemented but have not been
+> validated on this unit. ES8336 initialization, routing, jack detection, and
+> the DSP audio graph are not implemented, so playback and capture return
+> `kIOReturnUnsupported`. This is an unofficial driver for unofficial
+> (Hackintosh) macOS installs, not affiliated with Apple, Intel, Infinix, or the
+> SOF project. Use at your own risk.
 
 ## Status
 
 | Area | State |
 |------|-------|
-| PCI match (`8086:34c8`) and DSP firmware boot | Implemented (needs hardware validation) |
-| I2C4 (`8086:34c5`) controller bring-up | Implemented |
+| PCI match (`8086:34c8`) and DSP firmware boot | Implemented in code; **not yet validated on this unit** |
+| I2C4 (`8086:34c5`) controller bring-up | Implemented; codec address not yet confirmed |
 | ES8336 register init / routing / jack detect | **Not implemented** |
-| ICL topology (component/pipeline/PCM IDs, SSP0 DAI_CONFIG) | **Not implemented** |
+| ICL topology (component/pipeline/PCM IDs, SSP0 DAI_CONFIG) | Decoded offline; **no IPC graph built yet** |
 | Playback | Returns `kIOReturnUnsupported` |
 | Capture | Returns `kIOReturnUnsupported` |
-| Sleep / wake DSP teardown | Implemented (untested on this machine) |
-| HAL plugin | Builds; exposes the device; conversion paths pending real formats |
+| Sleep / wake DSP teardown | Implemented; untested on this machine |
+| HAL plugin | Builds; declares the `ICL SOF Audio` device; loading not yet verified |
 
 The project was previously a Comet Lake driver for the HP Chromebook C1030.
 It has been converted to Ice Lake only; the Comet Lake target, RT5682/MAX98357A
 code, DMIC capture path, and `sof-cml.ri` are gone from this tree and remain
 recoverable from git history.
 
-## Hardware
+## Device
 
-| Path | Codec / device | Interface | SOF pipeline |
-|------|----------------|-----------|--------------|
-| Speaker / headphone | Everest ES8336 | SSP0 (I²S) + I²C4 | TBD |
-| Microphone | ES8336 analog mic (NHLT reports no DMIC) | SSP0 | TBD |
-| DSP | Intel SOF (Ice Lake), IPC3 | HDA / BAR4 | — |
+Everything below is taken from the Linux diagnostic report in
+[`docs/reports/`](docs/reports/), the topology file the running kernel loads, or
+the owner's direct confirmation. Anything not established there is listed as
+unknown in [Known unknowns](#known-unknowns) instead of being assumed.
 
-Target evidence comes from a Linux diagnostic run: controller `8086:34c8`,
-driver `sof-audio-pci-intel-icl`, firmware `sof-icl.ri`, topology
-`sof-icl-es8336-ssp0.tplg`, card `sof-essx8336`. See
-[the Infinix handoff](docs/PORTING-INFINIX-INBOOK-X2.md).
+### Identity
+
+| Property | Value | Source |
+|---|---|---|
+| System vendor | `Infinix` | DMI (`sys_vendor`) |
+| Product name | `Infinix  INBOOK X2` (two spaces as reported) | DMI (`product_name`) |
+| Board | `EM_IC325_200B_V1.0`, dated 2021-10-12 | DMI (`board_name`) |
+| BIOS | `ICL_IC325_LPDDR4X_200B_V2.0.21` | DMI (`bios_version`) |
+| CPU | Intel Core i7-1065G7, Ice Lake-LP, family 6 / model 126 / stepping 5 | `lscpu` |
+| RAM / storage | Not recorded in this repository | — |
+| macOS on the unit | macOS 15 Sequoia, OpenCore-based install | Owner, 2026-12-14 |
+| Reference Linux used for evidence | Ubuntu 26.04.1 LTS live session, kernel 7.0.0-30-generic, x86_64 | Report header |
+
+The Linux evidence was collected from a live session (`/home/ubuntu`, ISO 9660
+boot), running as root via `sudo`.
+
+### Audio controller and buses
+
+| Property | Value |
+|---|---|
+| Audio PCI function | `00:1f.3`, `8086:34c8` (Ice Lake-LP Smart Sound Technology Audio Controller), rev 30 |
+| Subsystem | `2782:1a21` (Emdoor Digital Technology) |
+| Bound Linux driver | `sof-audio-pci-intel-icl` |
+| Codec I2C controller | `00:19.0`, `8086:34c5` (Ice Lake-LP Serial IO I2C #4), rev 30 |
+| Analog codec | ES8336 on I2C4 + SSP0 (I2S); Linux machine driver `snd_soc_sof_es8336` |
+| Other LPSS controllers present | I2C #0-#3 at `00:15.0`-`00:15.3` (`34e8`-`34eb`), I2C #5 at `00:19.1` (`34c6`), SPI #1 at `00:1e.3` (`34ab`) |
+| SMBus / SPI | `00:1f.4` (`34a3`) / `00:1f.5` (`34a4`) |
+| HDMI codec | Intel Icelake HDMI, Vendor Id `0x8086280f`, Subsystem Id `0x80860101`, HDA codec address 2 |
+| DSP register window | **Not captured yet** (`lspci -vv` for `00:1f.3` is still pending) |
+
+### Firmware and topology
+
+| Property | Value |
+|---|---|
+| Firmware file | `intel/sof/sof-icl.ri` |
+| Firmware version | `2:2:0-57864` |
+| Firmware / kernel ABI | firmware `3:22:1`, kernel `3:23:1` |
+| IPC generation | IPC3 (`sof_ipc3_pcm_hw_params` appears in the kernel log) |
+| Topology file | `intel/sof-tplg/sof-icl-es8336-ssp0.tplg` |
+| ALSA card | `sofessx8336` / `sof-essx8336` |
+| UCM profile | `Intel/sof-essx8336` |
+| Machine driver | `snd_soc_sof_es8336` |
+| Clean-boot machine quirk | mask `0x0` → SSP0 |
+
+### NHLT and link configuration
+
+- NHLT reports one I2S link, `I2S(4)`, with `ssp_mask 0x1` and SSP0 using MCLK
+  ID 0.
+- NHLT reports **0 DMICs** and **0 BT links**. Capture is therefore expected on
+  the codec/analog path, not on PDM microphones.
+- The SSP0 link in the topology is I2S with **19.2 MHz MCLK**, **2.4 MHz
+  BCLK**, 48 kHz FSYNC, and 2 slots of 25 bits; the codec is the consumer of
+  BCLK/FSYNC and the SoC supplies MCLK.
+
+### PCMs and pipelines exposed by the topology
+
+| PCM | Name | Direction | Rate | Channels | Formats |
+|---|---|---|---|---|---|
+| 0 | ES8336 | duplex | 48000 | 2 / 2 | S16_LE, S24_LE, S32_LE |
+| 5 | HDMI 1 | playback | 48000 | 2 | S16_LE, S24_LE, S32_LE |
+| 6 | HDMI 2 | playback | 48000 | 2 | S16_LE, S24_LE, S32_LE |
+| 7 | HDMI 3 | playback | 48000 | 2 | S16_LE, S24_LE, S32_LE |
+
+PCM 0 uses a fixed 65536-byte buffer, 2-16 playback periods, 2-4 capture
+periods, and 192-16384-byte periods. Pipelines 1 (playback) and 2 (capture)
+carry SSP0 on core 0 with a 1000 us period; PCM 5/6/7 map to HDA3/4/5 on core 0
+with DMA-driven timing. Component UUIDs, buffer sizes, and the full
+`DAI_CONFIG` are recorded in
+[Target data collection](docs/TARGET-DATA-COLLECTION.md#1-already-answered-by-the-shipped-topology).
+
+### Verified behaviour in Linux
+
+- On a clean boot the card registers as `sof-essx8336`, with PCM device 0 for
+  the ES8336 and devices 5, 6, 7 for HDMI.
+- The owner confirms **speaker playback and the internal microphone actually
+  work** on this laptop under Linux (2026-12-14). This is the reference
+  behaviour the port must reproduce; it is not evidence that the macOS driver
+  works.
+- HDMI playback is not established: the captured log shows
+  `STREAM_PCM_PARAMS` IPC failures (`-5`) for PCM 6 and PCM 7, and a topology
+  warning about HDMI converter 3.
+- Headphone output, headset (TRRS) microphone, and jack detection are not
+  confirmed by the captured report. Log entries with quirk masks `0x1` (SSP1)
+  and `0x80` (headphone GPIO) come from manual experiments, not from a clean
+  boot, and must not be treated as the board's configuration.
+
+### Supported audio paths (scope)
+
+| Path | Scope |
+|---|---|
+| Internal speaker | In scope |
+| Headphone jack (output) | In scope |
+| Internal microphone | In scope |
+| Headset microphone (TRRS) | In scope, hardware route not yet verified |
+| HDMI / DisplayPort audio | Not in the first milestones; topology support exists |
+
+### Known unknowns
+
+These are deliberately not filled in. Do not replace them with plausible values
+from other Ice Lake laptops.
+
+| Item | Current state |
+|---|---|
+| ES8336 7-bit I2C address | Code uses placeholder `0x10`; real address pending ACPI/I2C data |
+| ES8336 register init / routing sequence | Not implemented; per Linux `es8316.c` the codec uses 8-bit register addresses and 8-bit data |
+| Speaker-enable GPIO and amplifier sequencing | Not known; must come from ACPI `_DSD` / `GpioIo` |
+| Headphone detect GPIO (or codec-internal detection) and polarity | Not known; `/proc/interrupts` and ACPI pending |
+| Capture channel map | Topology fixes 2ch/48 kHz; which channel carries the internal mic is unverified |
+| DSP BARs, MSI capability, register offsets | Not captured yet |
+| Kext/plugin behaviour on macOS 15 | No validation recorded in this repository |
+| Suspend/resume behaviour | Untested |
+
+The owner has collected ACPI/I2C/GPIO/register data that is not committed yet;
+until it lands here, these rows stay unknown.
 
 ## Architecture
 
@@ -51,17 +161,20 @@ Two components, mirroring how CoreAudio expects a driver to be layered:
   publishes shared buffers to the HAL plugin over an `IOUserClient`. Playback and
   capture are explicit stubs until the ICL topology is ported.
 - **`plugin/`** — `IclSOFAudioPlugin.driver`, a CoreAudio **AudioServerPlugIn**
-  (HAL plugin, user space) derived from Apple's *NullAudio* sample. It exposes the
-  device to CoreAudio and talks to the kext over an `IOUserClient` and shared
+  (HAL plugin, user space) derived from Apple's *NullAudio* sample. It exposes
+  the device to CoreAudio and talks to the kext over an `IOUserClient` and shared
   memory.
 
 ## Requirements
 
-- A working OpenCore Hackintosh on an Infinix INBOOK X2 (Ice Lake-LP).
-- macOS 14 (Sonoma) or later — the kext and plugin use a macOS 14.0 deployment
-  target.
+- An Infinix INBOOK X2 as described above. The kext matches PCI `8086:34c8` and
+  ships Ice Lake / ES8336-only firmware and topology data; no other machine has
+  been tested.
+- The kext and plugin build with a **macOS 14.0 deployment target**
+  (`DEPLOYMENT_TARGET = 14.0`), so macOS 14 or later is required to run them.
 - Xcode Command Line Tools (to build). The Makefiles cross-compile from Apple
   Silicon to `x86_64` out of the box.
+- The OpenCore configuration itself is not part of this repository.
 
 ## Build
 
@@ -115,13 +228,14 @@ The short version; details and acceptance criteria are in
 1. ~~Decode `sof-icl-es8336-ssp0.tplg` and extract component/pipeline/PCM IDs
    plus the SSP0 DAI_CONFIG.~~ Done offline; values are recorded in
    [`docs/TARGET-DATA-COLLECTION.md`](docs/TARGET-DATA-COLLECTION.md).
-2. Collect the codec I2C address, register width/init sequence, GPIO mapping,
-   jack interrupt, and confirmed capture map from the laptop, then port
-   ES8336 initialization from Linux `es8316.c` / `sof_es8336.c`.
+2. Commit the collected ACPI/I2C/GPIO/register data, then port ES8336
+   initialization and routing from Linux `es8316.c` / `sof_es8336.c` using the
+   confirmed address and sequences.
 3. Map Ice Lake GPIOs for speaker enable and jack detect (do not reuse Comet
    Lake GPIO bases).
 4. Confirm the capture channel map and update the HAL plugin conversion.
-5. Validate load, playback, capture, and sleep/wake on the laptop.
+5. Validate load, playback, capture, and sleep/wake on the unit running
+   macOS 15 Sequoia.
 
 ## Linux hardware diagnostics
 

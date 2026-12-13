@@ -6,12 +6,14 @@ This document records the hardware evidence and remaining work for the
 Infinix INBOOK X2 port. The project is now Ice Lake only: the former Comet Lake
 (HP Chromebook C1030) target was removed and replaced by `IclSOFAudio`.
 
-**Status: hardware identified; scaffold implemented; no functional audio and no
-hardware validation.** The Linux report is useful evidence that the controller
-and an ES8336 sound card can initialize under Linux. It does not establish that
-the macOS kext, firmware, topology, or codec sequences work on this laptop.
-`IclSOFAudio.kext` currently covers PCI/firmware/I2C scaffolding only; playback
-and capture return `kIOReturnUnsupported`.
+**Status: hardware identified; scaffold implemented; no macOS audio and no
+macOS hardware validation.** The Linux report is useful evidence that the
+controller and an ES8336 sound card can initialize under Linux, and the owner
+confirms speaker and internal-microphone audio work there. It does not establish
+that the macOS kext, firmware, topology, or codec sequences work on this laptop.
+The unit runs macOS 15 Sequoia under OpenCore. `IclSOFAudio.kext` currently
+covers PCI/firmware/I2C scaffolding only; playback and capture return
+`kIOReturnUnsupported`.
 
 For the code-level checklist, see the [Ice Lake porting guide](PORTING-ICELAKE.md).
 For the exact target measurements still needed and how to collect them, see
@@ -53,9 +55,10 @@ matched `8086:02c8`, which does not appear in the report.
   not provide an HDA identity for the ES8336; the ES8336 identity comes from
   the SOF machine driver/card and topology logs.
 - Optional 440 Hz playback and five-second microphone capture/playback
-  commands completed. The report asks the operator to confirm audibility but
-  contains no such confirmation. Treat audible speaker and microphone
-  functionality as **unverified by this report**.
+  commands completed. The report itself contains no confirmation of audibility,
+  but the owner has since confirmed that speaker playback and the built-in
+  microphone work on a clean Linux boot (2026-12-14). Keep the distinction:
+  Linux reference audio is confirmed by the owner, macOS audio is not.
 
 ## Log Interpretation
 
@@ -95,7 +98,9 @@ must not be assumed compatible with Ice Lake.
 1. **Confirm the physical routes.** On an unchanged Linux boot, test internal
    speakers, headphone insertion/removal, built-in microphone, headset
    microphone, and each relevant external display audio route. Record what is
-   audibly verified, not only whether a command returned successfully.
+   audibly verified, not only whether a command returned successfully. Speaker
+   playback and the built-in microphone are confirmed as of 2026-12-14; the
+   headphone jack, headset microphone, and HDMI routes are still unconfirmed.
 2. **Collect the Linux reference state.** Run
    `sudo bash scripts/collect-target-data.sh --trace` and archive the result.
    Save exact kernel/package versions, codec identity and I2C address,
@@ -124,7 +129,8 @@ must not be assumed compatible with Ice Lake.
 
 ## Evidence Needed Before Claiming Support
 
-- Reproducible clean-boot playback and capture with human-confirmed audio.
+- Reproducible clean-boot Linux playback and capture with human-confirmed audio
+  (owner-confirmed for speaker and internal microphone; macOS still open).
 - Exact ES8336 bus/address and register initialization sequence, with Linux
   source/version references.
 - Confirmed SSP0 parameters and DSP topology/pipeline details for the working

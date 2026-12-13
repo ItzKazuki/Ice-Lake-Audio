@@ -107,6 +107,10 @@ Notes on items that are partly known already:
   (`SOF_ES8336_SPEAKERS_EN_GPIO1_QUIRK`, `SOF_ES8336_HEADPHONE_GPIO`). The
   report shows experiments with quirk masks `0x1` and `0x80`, so the clean-boot
   value must be captured rather than inferred.
+
+The owner has collected the remaining data (ACPI, I2C, GPIO, codec register
+traces) and it will be added to this repository; until then, items 1-9 in
+section 2 remain open.
 - **Item 5:** the topology already limits capture to 48 kHz, 2 channels,
   S16/S24/S32_LE. What is unverified is which of the two channels carries the
   built-in microphone and whether the ES8336 ADC or a DMIC feeds it (NHLT says
@@ -161,7 +165,7 @@ optional tools are missing.
 3. **Run the collector as root.** On Ubuntu live, `sudo` is passwordless.
 
    ```sh
-   cd /media/*/CmlSOFAudio        # adjust to the mounted stick
+   cd /media/*/IclSOFAudio        # adjust to the mounted stick
    sudo bash scripts/collect-target-data.sh --trace
    # or write the result straight to the stick:
    sudo bash scripts/collect-target-data.sh --trace /media/*/LABEL/icl-target-data

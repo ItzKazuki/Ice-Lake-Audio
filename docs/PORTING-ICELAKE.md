@@ -8,8 +8,9 @@ hardware evidence comes from an Infinix INBOOK X2; see
 > **Status: scaffold only — no audio yet.** The kext boots `sof-icl.ri` and
 > brings up LPSS I2C4, but topology, ES8336 routing, GPIO, and capture are not
 > implemented. `startPlayback()` and `startCapture()` return
-> `kIOReturnUnsupported`. Linux playback/capture success is not evidence that
-> the macOS kext, firmware, topology, or codec path works.
+> `kIOReturnUnsupported`. The unit runs macOS 15 Sequoia under OpenCore, but
+> nothing in this tree has been validated on it; Linux success is not evidence
+> that the macOS kext, firmware, topology, or codec path works.
 
 ## Current state of the tree
 
