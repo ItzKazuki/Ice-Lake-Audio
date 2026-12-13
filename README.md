@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="docs/banner.svg" alt="CmlSOFAudio — macOS SOF audio driver for the HP Chromebook C1030" width="760">
-</p>
-
 # CmlSOFAudio
 
 A macOS audio driver for the **HP Chromebook C1030** (codename *Jinlon*,
