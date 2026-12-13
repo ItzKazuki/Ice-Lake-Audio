@@ -1,0 +1,1189 @@
+
+===== Report =====
+Generated: 2026-12-13T17:10:08+00:00
+Saved to: /home/ubuntu/cmlsofaudio-linux-report-20261213-171008.txt
+Running as UID 0 (via sudo from ubuntu)
+No drivers are installed or changed. Optional sound tests require your confirmation.
+
+===== System and platform =====
+/etc/os-release: PRETTY_NAME="Ubuntu 26.04.1 LTS" NAME="Ubuntu" VERSION_ID="26.04" VERSION="26.04.1 LTS (Resolute Raccoon)" VERSION_CODENAME=resolute ID=ubuntu ID_LIKE=debian HOME_URL="https://www.ubuntu.com/" SUPPORT_URL="https://help.ubuntu.com/" BUG_REPORT_URL="https://bugs.launchpad.net/ubuntu/" PRIVACY_POLICY_URL="https://www.ubuntu.com/legal/terms-and-policies/privacy-policy" UBUNTU_CODENAME=resolute LOGO=ubuntu-logo 
+Kernel: Linux ubuntu 7.0.0-30-generic #30-Ubuntu SMP PREEMPT_DYNAMIC Fri Jul 31 18:22:54 UTC 2026 x86_64 GNU/Linux
+/sys/class/dmi/id/sys_vendor: Infinix 
+/sys/class/dmi/id/product_name: Infinix  INBOOK X2 
+/sys/class/dmi/id/board_name: EM_IC325_200B_V1.0 20211012 
+/sys/class/dmi/id/bios_version: ICL_IC325_LPDDR4X_200B_V2.0.21 
+Architecture:                            x86_64
+Vendor ID:                               GenuineIntel
+Model name:                              Intel(R) Core(TM) i7-1065G7 CPU @ 1.30GHz
+CPU family:                              6
+Model:                                   126
+Stepping:                                5
+
+===== Intel audio and related PCI devices (IDs and bound drivers) =====
+00:04.0 Signal processing controller [1180]: Intel Corporation Processor Power and Thermal Controller [8086:8a03] (rev 03)
+	DeviceName: Onboard - Other
+	Subsystem: Intel Corporation Device [8086:7270]
+	Kernel driver in use: proc_thermal
+	Kernel modules: processor_thermal_device_pci_legacy
+--
+00:15.0 Serial bus controller [0c80]: Intel Corporation Ice Lake-LP Serial IO I2C Controller #0 [8086:34e8] (rev 30)
+	DeviceName: Onboard - Other
+	Subsystem: Intel Corporation Device [8086:7270]
+	Kernel driver in use: intel-lpss
+	Kernel modules: intel_lpss_pci
+00:15.1 Serial bus controller [0c80]: Intel Corporation Ice Lake-LP Serial IO I2C Controller #1 [8086:34e9] (rev 30)
+	DeviceName: Onboard - Other
+	Subsystem: Intel Corporation Device [8086:7270]
+	Kernel driver in use: intel-lpss
+	Kernel modules: intel_lpss_pci
+00:15.2 Serial bus controller [0c80]: Intel Corporation Ice Lake-LP Serial IO I2C Controller #2 [8086:34ea] (rev 30)
+	DeviceName: Onboard - Other
+	Subsystem: Intel Corporation Device [8086:7270]
+	Kernel driver in use: intel-lpss
+	Kernel modules: intel_lpss_pci
+00:15.3 Serial bus controller [0c80]: Intel Corporation Ice Lake-LP Serial IO I2C Controller #3 [8086:34eb] (rev 30)
+	DeviceName: Onboard - Other
+	Subsystem: Intel Corporation Device [8086:7270]
+	Kernel driver in use: intel-lpss
+	Kernel modules: intel_lpss_pci
+--
+00:19.0 Serial bus controller [0c80]: Intel Corporation Ice Lake-LP Serial IO I2c Controller #4 [8086:34c5] (rev 30)
+	DeviceName: Onboard - Other
+	Subsystem: Intel Corporation Device [8086:7270]
+	Kernel driver in use: intel-lpss
+	Kernel modules: intel_lpss_pci
+00:19.1 Serial bus controller [0c80]: Intel Corporation Ice Lake-LP Serial IO I2c Controller #5 [8086:34c6] (rev 30)
+	DeviceName: Onboard - Other
+	Subsystem: Intel Corporation Device [8086:7270]
+	Kernel driver in use: intel-lpss
+	Kernel modules: intel_lpss_pci
+--
+00:1e.3 Serial bus controller [0c80]: Intel Corporation Ice Lake-LP Serial IO SPI Controller #1 [8086:34ab] (rev 30)
+	DeviceName: Onboard - Other
+	Subsystem: Intel Corporation Device [8086:7270]
+	Kernel driver in use: intel-lpss
+	Kernel modules: intel_lpss_pci
+--
+00:1f.3 Multimedia audio controller [0401]: Intel Corporation Ice Lake-LP Smart Sound Technology Audio Controller [8086:34c8] (rev 30)
+	DeviceName: Onboard - Sound
+	Subsystem: Emdoor Digital Technology Co., Ltd Device [2782:1a21]
+	Kernel driver in use: sof-audio-pci-intel-icl
+	Kernel modules: snd_soc_avs, snd_sof_pci_intel_icl, snd_hda_intel
+00:1f.4 SMBus [0c05]: Intel Corporation Ice Lake-LP SMBus Controller [8086:34a3] (rev 30)
+	DeviceName: Onboard - Other
+	Subsystem: Intel Corporation Device [8086:7270]
+--
+00:1f.5 Serial bus controller [0c80]: Intel Corporation Ice Lake-LP SPI Controller [8086:34a4] (rev 30)
+	DeviceName: Onboard - Other
+	Subsystem: Intel Corporation Device [8086:7270]
+	Kernel driver in use: intel-spi
+	Kernel modules: spi_intel_pci
+
+===== Current-project PCI match =====
+Did not find 8086:02c8, the exact PCI ID currently matched by this project.
+A different controller ID requires at least a PCI/personality adaptation.
+
+===== Audio-related kernel modules =====
+snd_soc_sof_es8336     24576  2
+snd_soc_intel_hda_dsp_common    16384  1 snd_soc_sof_es8336
+snd_seq_dummy          12288  0
+snd_hrtimer            12288  1
+snd_sof_probes         32768  0
+snd_hda_codec_intelhdmi    24576  1
+snd_hda_codec_hdmi     65536  1 snd_hda_codec_intelhdmi
+snd_soc_dmic           12288  0
+snd_hda_intel          65536  0
+snd_sof_pci_intel_icl    12288  2
+snd_sof_pci_intel_cnl    20480  1 snd_sof_pci_intel_icl
+snd_sof_intel_hda_generic    40960  2 snd_sof_pci_intel_icl,snd_sof_pci_intel_cnl
+soundwire_intel        86016  1 snd_sof_intel_hda_generic
+snd_sof_intel_hda_sdw_bpt    20480  1 soundwire_intel
+snd_sof_intel_hda_common   200704  4 snd_sof_intel_hda_sdw_bpt,snd_sof_pci_intel_icl,snd_sof_intel_hda_generic,snd_sof_pci_intel_cnl
+snd_soc_hdac_hda       20480  1 snd_sof_intel_hda_common
+snd_sof_intel_hda_mlink    45056  4 snd_sof_intel_hda_sdw_bpt,soundwire_intel,snd_sof_intel_hda_common,snd_sof_intel_hda_generic
+snd_sof_intel_hda      24576  2 snd_sof_intel_hda_common,snd_sof_intel_hda_generic
+soundwire_cadence      53248  1 soundwire_intel
+snd_sof_pci            24576  3 snd_sof_pci_intel_icl,snd_sof_intel_hda_generic,snd_sof_pci_intel_cnl
+snd_sof_xtensa_dsp     12288  1 snd_sof_intel_hda_generic
+snd_sof               438272  8 snd_sof_intel_hda_sdw_bpt,snd_sof_pci,snd_sof_pci_intel_icl,snd_sof_intel_hda_common,snd_sof_intel_hda_generic,snd_sof_probes,snd_sof_intel_hda,snd_sof_pci_intel_cnl
+snd_sof_utils          16384  1 snd_sof
+snd_soc_acpi_intel_match   147456  3 snd_sof_pci_intel_icl,snd_sof_intel_hda_generic,snd_sof_pci_intel_cnl
+snd_soc_acpi_intel_sdca_quirks    12288  1 snd_soc_acpi_intel_match
+soundwire_generic_allocation    24576  1 soundwire_intel
+snd_soc_sdw_utils     126976  1 snd_sof_intel_hda_generic
+snd_soc_acpi           16384  2 snd_soc_acpi_intel_match,snd_sof_intel_hda_generic
+soundwire_bus        1183744  4 soundwire_intel,snd_soc_sdw_utils,soundwire_generic_allocation,soundwire_cadence
+snd_soc_sdca          126976  2 snd_soc_acpi_intel_sdca_quirks,soundwire_bus
+snd_soc_es8326         53248  1
+snd_seq_midi           24576  0
+snd_seq_midi_event     16384  1 snd_seq_midi
+snd_soc_avs           233472  0
+snd_rawmidi            57344  1 snd_seq_midi
+snd_soc_hda_codec      24576  1 snd_soc_avs
+snd_hda_ext_core       32768  7 snd_sof_intel_hda_sdw_bpt,snd_soc_avs,snd_soc_hda_codec,snd_sof_intel_hda_common,snd_soc_hdac_hda,snd_sof_intel_hda_mlink,snd_sof_intel_hda
+snd_hda_codec         212992  8 snd_soc_avs,snd_hda_codec_hdmi,snd_soc_hda_codec,snd_hda_intel,snd_soc_intel_hda_dsp_common,snd_soc_hdac_hda,snd_sof_intel_hda,snd_hda_codec_intelhdmi
+snd_hda_core          151552  11 snd_soc_avs,snd_hda_codec_hdmi,snd_soc_hda_codec,snd_hda_intel,snd_hda_ext_core,snd_hda_codec,snd_soc_intel_hda_dsp_common,snd_sof_intel_hda_common,snd_soc_hdac_hda,snd_sof_intel_hda,snd_hda_codec_intelhdmi
+snd_intel_dspcfg       45056  5 snd_soc_avs,snd_hda_intel,snd_sof,snd_sof_intel_hda_common,snd_sof_intel_hda_generic
+snd_intel_sdw_acpi     16384  2 snd_intel_dspcfg,snd_sof_intel_hda_generic
+snd_hwdep              24576  1 snd_hda_codec
+snd_soc_core          446464  12 snd_soc_avs,snd_soc_hda_codec,soundwire_intel,snd_sof,snd_soc_sdca,snd_sof_intel_hda_common,snd_soc_sdw_utils,snd_soc_hdac_hda,snd_soc_sof_es8336,snd_soc_es8326,snd_sof_probes,snd_soc_dmic
+snd_seq               126976  9 snd_seq_midi,snd_seq_midi_event,snd_seq_dummy
+snd_compress           40960  3 snd_soc_avs,snd_soc_core,snd_sof_probes
+snd_pcm_dmaengine      20480  1 snd_soc_core
+snd_seq_device         16384  3 snd_seq,snd_seq_midi,snd_rawmidi
+snd_pcm               208896  15 snd_soc_avs,snd_hda_codec_hdmi,snd_hda_intel,snd_hda_codec,soundwire_intel,snd_sof,snd_soc_sdca,snd_sof_intel_hda_common,snd_compress,snd_sof_intel_hda_generic,snd_soc_core,snd_sof_utils,snd_hda_core,snd_pcm_dmaengine
+snd_timer              53248  3 snd_seq,snd_hrtimer,snd_pcm
+snd                   147456  20 snd_seq,snd_seq_device,snd_hda_codec_hdmi,snd_hwdep,snd_hda_intel,snd_hda_codec,snd_sof,snd_soc_sdca,snd_timer,snd_compress,snd_soc_sdw_utils,snd_soc_core,snd_soc_sof_es8336,snd_pcm,snd_rawmidi
+
+===== ALSA devices and PCM endpoints =====
+
+$ cat /proc/asound/cards
+ 0 [sofessx8336    ]: sof-essx8336 - sof-essx8336
+                      Infinix-InfinixINBOOKX2-Defaultstring-EM_IC325_200B_V1.020211012
+
+$ cat /proc/asound/pcm
+00-00: ES8336 (*) :  : playback 1 : capture 1
+00-05: HDMI 1 (*) : HDMI 1 : playback 1
+00-06: HDMI 2 (*) : HDMI 2 : playback 1
+00-07: HDMI 3 (*) : HDMI 3 : playback 1
+
+$ aplay -l
+**** List of PLAYBACK Hardware Devices ****
+card 0: sofessx8336 [sof-essx8336], device 0: ES8336 (*) []
+  Subdevices: 0/1
+  Subdevice #0: subdevice #0
+card 0: sofessx8336 [sof-essx8336], device 5: HDMI 1 (*) [HDMI 1]
+  Subdevices: 1/1
+  Subdevice #0: subdevice #0
+card 0: sofessx8336 [sof-essx8336], device 6: HDMI 2 (*) [HDMI 2]
+  Subdevices: 1/1
+  Subdevice #0: subdevice #0
+card 0: sofessx8336 [sof-essx8336], device 7: HDMI 3 (*) [HDMI 3]
+  Subdevices: 1/1
+  Subdevice #0: subdevice #0
+
+$ aplay -L
+null
+    Discard all samples (playback) or generate zero samples (capture)
+pipewire
+    PipeWire Sound Server
+default
+    Default ALSA Output (currently PipeWire Media Server)
+hw:CARD=sofessx8336,DEV=0
+    sof-essx8336, 
+    Direct hardware device without any conversions
+hw:CARD=sofessx8336,DEV=5
+    sof-essx8336, HDMI 1
+    Direct hardware device without any conversions
+hw:CARD=sofessx8336,DEV=6
+    sof-essx8336, HDMI 2
+    Direct hardware device without any conversions
+hw:CARD=sofessx8336,DEV=7
+    sof-essx8336, HDMI 3
+    Direct hardware device without any conversions
+plughw:CARD=sofessx8336,DEV=0
+    sof-essx8336, 
+    Hardware device with all software conversions
+plughw:CARD=sofessx8336,DEV=5
+    sof-essx8336, HDMI 1
+    Hardware device with all software conversions
+plughw:CARD=sofessx8336,DEV=6
+    sof-essx8336, HDMI 2
+    Hardware device with all software conversions
+plughw:CARD=sofessx8336,DEV=7
+    sof-essx8336, HDMI 3
+    Hardware device with all software conversions
+sysdefault:CARD=sofessx8336
+    sof-essx8336, 
+    Default Audio Device
+dmix:CARD=sofessx8336,DEV=0
+    sof-essx8336, 
+    Direct sample mixing device
+dmix:CARD=sofessx8336,DEV=5
+    sof-essx8336, HDMI 1
+    Direct sample mixing device
+dmix:CARD=sofessx8336,DEV=6
+    sof-essx8336, HDMI 2
+    Direct sample mixing device
+dmix:CARD=sofessx8336,DEV=7
+    sof-essx8336, HDMI 3
+    Direct sample mixing device
+
+$ arecord -l
+**** List of CAPTURE Hardware Devices ****
+card 0: sofessx8336 [sof-essx8336], device 0: ES8336 (*) []
+  Subdevices: 1/1
+  Subdevice #0: subdevice #0
+
+$ arecord -L
+null
+    Discard all samples (playback) or generate zero samples (capture)
+pipewire
+    PipeWire Sound Server
+default
+    Default ALSA Output (currently PipeWire Media Server)
+hw:CARD=sofessx8336,DEV=0
+    sof-essx8336, 
+    Direct hardware device without any conversions
+plughw:CARD=sofessx8336,DEV=0
+    sof-essx8336, 
+    Hardware device with all software conversions
+sysdefault:CARD=sofessx8336
+    sof-essx8336, 
+    Default Audio Device
+dsnoop:CARD=sofessx8336,DEV=0
+    sof-essx8336, 
+    Direct sample snooping device
+
+===== Detected HDA codec identities =====
+--- /proc/asound/card0/codec#2 ---
+Codec: Intel Icelake HDMI
+Address: 2
+Vendor Id: 0x8086280f
+Subsystem Id: 0x80860101
+Revision Id: 0x100000
+
+===== SOF/SST, firmware, codec, and audio-routing kernel messages =====
+[    0.067904] software IO TLB: area num 8.
+[    0.684656] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.783193] PCI-DMA: Using software bounce buffering for IO (SWIOTLB)
+[    0.783196] software IO TLB: mapped [mem 0x00000000297ba000-0x000000002d7ba000] (64MB)
+[    0.820580] ACPI: thermal: [Firmware Bug]: No valid trip points!
+[    3.227183] ISO 9660 Extensions: Microsoft Joliet Level 3
+[   16.173725] systemd[1]: systemd-hibernate-clear.service - Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-8cf2644b-4b0b-428f-9387-6d876050dc67
+[   18.029140] Bluetooth: hci0: Minimum firmware build 1 week 10 2014
+[   18.357085] iwlwifi 0000:00:14.3: loaded firmware version 77.f39cc7f9.0 Qu-c0-jf-b0-77.ucode op_mode iwlmvm
+[   18.428862] Bluetooth: hci0: Found device firmware: intel/ibt-19-32-0.sfi
+[   18.428928] Bluetooth: hci0: Firmware Version: 83-7.26
+[   19.193746] i915 0000:00:02.0: [drm] Finished loading DMC firmware i915/icl_dmc_ver1_09.bin (v1.9)
+[   19.367515] sof-audio-pci-intel-icl 0000:00:1f.3: enabling device (0000 -> 0002)
+[   19.367789] sof-audio-pci-intel-icl 0000:00:1f.3: DSP detected with PCI class/subclass/prog-if 0x040100
+[   19.367890] sof-audio-pci-intel-icl 0000:00:1f.3: bound 0000:00:02.0 (ops intel_audio_component_bind_ops [i915])
+[   19.375542] sof-audio-pci-intel-icl 0000:00:1f.3: use msi interrupt mode
+[   19.412576] sof-audio-pci-intel-icl 0000:00:1f.3: hda codecs found, mask 4
+[   19.412584] sof-audio-pci-intel-icl 0000:00:1f.3: BT link detected in NHLT tables: 0x0
+[   19.412588] sof-audio-pci-intel-icl 0000:00:1f.3: DMICs detected in NHLT tables: 0
+[   19.412590] sof-audio-pci-intel-icl 0000:00:1f.3: NHLT device I2S(4) detected, ssp_mask 0x1
+[   19.412594] sof-audio-pci-intel-icl 0000:00:1f.3: SSP0 to use MCLK id 0 (mask: 0x1)
+[   19.483687] sof-audio-pci-intel-icl 0000:00:1f.3: Firmware paths/files for ipc type 0:
+[   19.483695] sof-audio-pci-intel-icl 0000:00:1f.3:  Firmware file:     intel/sof/sof-icl.ri
+[   19.483698] sof-audio-pci-intel-icl 0000:00:1f.3:  Topology file:     intel/sof-tplg/sof-icl-es8336-ssp0.tplg
+[   19.484478] sof-audio-pci-intel-icl 0000:00:1f.3: Firmware info: version 2:2:0-57864
+[   19.484482] sof-audio-pci-intel-icl 0000:00:1f.3: Firmware: ABI 3:22:1 Kernel ABI 3:23:1
+[   19.604013] sof-audio-pci-intel-icl 0000:00:1f.3: Firmware info: version 2:2:0-57864
+[   19.604021] sof-audio-pci-intel-icl 0000:00:1f.3: Firmware: ABI 3:22:1 Kernel ABI 3:23:1
+[   19.624834] sof-essx8336 sof-essx8336: quirk mask 0x0
+[   19.624839] sof-essx8336 sof-essx8336: quirk SSP0
+[   19.625757] sof-audio-pci-intel-icl 0000:00:1f.3: loading topology: intel/sof-tplg/sof-icl-es8336-ssp0.tplg
+[   19.625848] sof-audio-pci-intel-icl 0000:00:1f.3: Topology: ABI 3:22:1 Kernel ABI 3:23:1
+[   19.626052] sof-essx8336 sof-essx8336: ASoC: Parent card not yet available, widget card binding deferred
+[   19.959316] sof-essx8336 sof-essx8336: hda_dsp_hdmi_build_controls: no PCM in topology for HDMI converter 3
+[   19.972892] input: sof-essx8336 Headset as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input12
+[   19.972953] input: sof-essx8336 HDMI/DP,pcm=5 as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input13
+[   19.972991] input: sof-essx8336 HDMI/DP,pcm=6 as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input14
+[   19.973034] input: sof-essx8336 HDMI/DP,pcm=7 as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input15
+[   20.300618] Bluetooth: hci0: Waiting for firmware download to complete
+[   20.300975] Bluetooth: hci0: Firmware loaded in 1828225 usecs
+[   20.345016] Bluetooth: hci0: Firmware revision 0.0 build 83 week 7 2026
+[   24.234138] audit: type=1400 audit(1797180086.876:6): apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap-update-ns.firmware-updater" pid=1962 comm="apparmor_parser"
+[   66.073295] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.073304] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.073307] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.074210] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.074214] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.074217] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.075090] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.075094] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.075096] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.076031] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.076035] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.076037] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.076916] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.076919] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.076921] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.089876] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.089880] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.089883] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.090715] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.090734] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.090737] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.091543] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.091547] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.091550] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.092363] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.092366] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.092368] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.093162] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.093166] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.093170] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.106081] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.106086] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.106088] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.106986] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.107003] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.107005] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.107972] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.108015] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.108030] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.109078] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.109082] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.109084] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.110006] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.110009] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.110011] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.122905] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.122910] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.122913] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.123756] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.123761] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.123763] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.124631] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.124637] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.124642] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.125547] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.125551] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.125554] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.126377] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.126383] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.126386] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.139157] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.139162] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.139164] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.139958] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.139976] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.139978] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.140845] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.140850] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.140853] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.141657] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.141672] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.141674] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.142476] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.142494] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.142496] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.155557] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.155578] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.155581] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.156447] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.156454] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.156458] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.157310] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.157316] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.157320] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.158182] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.158186] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.158188] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.158988] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.159014] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.159029] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.171737] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.171744] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.171748] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.172814] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.172820] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.172825] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.173866] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.173874] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.173878] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.174840] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.174844] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.174847] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.175846] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.175852] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.175855] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.189161] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.189168] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.189171] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.190065] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.190074] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.190079] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.191231] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.191238] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.191244] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.192296] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.192304] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.192309] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[   66.193279] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[   66.193284] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[   66.193288] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  659.247829] sof-essx8336 sof-essx8336: Overriding quirk 0x0 => 0x1
+[  659.247836] sof-essx8336 sof-essx8336: quirk mask 0x1
+[  659.247838] sof-essx8336 sof-essx8336: quirk SSP1
+[  659.249158] sof-audio-pci-intel-icl 0000:00:1f.3: loading topology: intel/sof-tplg/sof-icl-es8336-ssp0.tplg
+[  659.249238] sof-audio-pci-intel-icl 0000:00:1f.3: Topology: ABI 3:22:1 Kernel ABI 3:23:1
+[  659.249265] sof-audio-pci-intel-icl 0000:00:1f.3: error: can't connect DAI SSP0.OUT stream SSP0-Codec
+[  659.249270] sof-audio-pci-intel-icl 0000:00:1f.3: failed to add widget type 27 name : SSP0.OUT stream SSP0-Codec
+[  659.249276] sof-essx8336 sof-essx8336: ASoC: failed to load widget SSP0.OUT
+[  659.249278] sof-essx8336 sof-essx8336: ASoC: topology: could not load header: -22
+[  659.249286] sof-audio-pci-intel-icl 0000:00:1f.3: tplg intel/sof-tplg/sof-icl-es8336-ssp0.tplg component load failed -22
+[  659.249289] sof-audio-pci-intel-icl 0000:00:1f.3: error: failed to load DSP topology -22
+[  659.249291] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-22): at snd_soc_component_probe() on 0000:00:1f.3
+[  659.249303] sof-essx8336 sof-essx8336: ASoC: failed to instantiate card -22
+[  659.249357] sof-essx8336 sof-essx8336: snd_soc_register_card failed: -22
+[  659.249359] sof-essx8336 sof-essx8336: probe with driver sof-essx8336 failed with error -22
+[  732.620762] sof-essx8336 sof-essx8336: Overriding quirk 0x0 => 0x80
+[  732.620775] sof-essx8336 sof-essx8336: quirk mask 0x80
+[  732.620778] sof-essx8336 sof-essx8336: quirk SSP0
+[  732.620781] sof-essx8336 sof-essx8336: quirk headphone GPIO enabled
+[  732.623190] sof-audio-pci-intel-icl 0000:00:1f.3: loading topology: intel/sof-tplg/sof-icl-es8336-ssp0.tplg
+[  732.623350] sof-audio-pci-intel-icl 0000:00:1f.3: Topology: ABI 3:22:1 Kernel ABI 3:23:1
+[  732.623716] sof-essx8336 sof-essx8336: ASoC: Parent card not yet available, widget card binding deferred
+[  732.982942] sof-essx8336 sof-essx8336: hda_dsp_hdmi_build_controls: no PCM in topology for HDMI converter 3
+[  732.998125] input: sof-essx8336 Headset as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input16
+[  732.998272] input: sof-essx8336 HDMI/DP,pcm=5 as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input17
+[  732.998376] input: sof-essx8336 HDMI/DP,pcm=6 as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input18
+[  732.998525] input: sof-essx8336 HDMI/DP,pcm=7 as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input19
+[  734.075941] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.075957] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.075963] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.076928] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.076941] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.076947] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.078181] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.078193] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.078200] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.079247] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.079259] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.079265] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.080413] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.080425] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.080432] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.082054] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.082064] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.082069] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.083082] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.083089] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.083094] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.084211] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.084217] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.084222] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.085274] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.085279] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.085283] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.086145] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.086148] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.086150] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.087347] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.087351] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.087353] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.088316] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.088319] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.088321] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.089310] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.089312] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.089314] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.090306] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.090308] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.090310] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.091306] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.091327] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.091329] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.092532] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.092536] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.092543] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.093521] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.093524] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.093526] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.094527] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.094549] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.094551] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.095522] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.095524] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.095526] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.096432] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.096451] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.096453] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.097507] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.097511] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.097513] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.098755] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.098758] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.098760] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.099619] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.099621] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.099623] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.100528] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.100531] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.100533] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.101517] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.101520] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.101522] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.102600] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.102604] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.102606] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.103517] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.103519] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.103521] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.104460] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.104477] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.104491] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.105753] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.105756] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.105758] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.106590] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.106593] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.106594] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.107725] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.107728] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.107730] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.108675] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.108685] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.108688] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.109595] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.109631] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.109633] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.110544] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.110548] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.110550] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.111523] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.111526] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.111527] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.112801] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.112805] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.112808] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.113718] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.113722] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.113724] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.114654] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.114657] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.114659] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.115572] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.115575] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.115577] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+[  734.116481] sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+[  734.116484] sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+[  734.116485] sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+
+--- journalctl kernel messages (current boot, filtered) ---
+Dec 13 16:41:18 ubuntu kernel: software IO TLB: area num 8.
+Dec 13 16:41:18 ubuntu kernel: pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+Dec 13 16:41:18 ubuntu kernel: PCI-DMA: Using software bounce buffering for IO (SWIOTLB)
+Dec 13 16:41:18 ubuntu kernel: software IO TLB: mapped [mem 0x00000000297ba000-0x000000002d7ba000] (64MB)
+Dec 13 16:41:18 ubuntu kernel: ACPI: thermal: [Firmware Bug]: No valid trip points!
+Dec 13 16:41:19 ubuntu kernel: ISO 9660 Extensions: Microsoft Joliet Level 3
+Dec 13 16:41:19 ubuntu systemd[1]: systemd-hibernate-clear.service - Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-8cf2644b-4b0b-428f-9387-6d876050dc67
+Dec 13 16:41:20 ubuntu kernel: Bluetooth: hci0: Minimum firmware build 1 week 10 2014
+Dec 13 16:41:21 ubuntu kernel: iwlwifi 0000:00:14.3: loaded firmware version 77.f39cc7f9.0 Qu-c0-jf-b0-77.ucode op_mode iwlmvm
+Dec 13 16:41:21 ubuntu kernel: Bluetooth: hci0: Found device firmware: intel/ibt-19-32-0.sfi
+Dec 13 16:41:21 ubuntu kernel: Bluetooth: hci0: Firmware Version: 83-7.26
+Dec 13 16:41:21 ubuntu kernel: i915 0000:00:02.0: [drm] Finished loading DMC firmware i915/icl_dmc_ver1_09.bin (v1.9)
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: enabling device (0000 -> 0002)
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: DSP detected with PCI class/subclass/prog-if 0x040100
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: bound 0000:00:02.0 (ops intel_audio_component_bind_ops [i915])
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: use msi interrupt mode
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: hda codecs found, mask 4
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: BT link detected in NHLT tables: 0x0
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: DMICs detected in NHLT tables: 0
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: NHLT device I2S(4) detected, ssp_mask 0x1
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: SSP0 to use MCLK id 0 (mask: 0x1)
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: Firmware paths/files for ipc type 0:
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3:  Firmware file:     intel/sof/sof-icl.ri
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3:  Topology file:     intel/sof-tplg/sof-icl-es8336-ssp0.tplg
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: Firmware info: version 2:2:0-57864
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: Firmware: ABI 3:22:1 Kernel ABI 3:23:1
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: Firmware info: version 2:2:0-57864
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: Firmware: ABI 3:22:1 Kernel ABI 3:23:1
+Dec 13 16:41:22 ubuntu kernel: sof-essx8336 sof-essx8336: quirk mask 0x0
+Dec 13 16:41:22 ubuntu kernel: sof-essx8336 sof-essx8336: quirk SSP0
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: loading topology: intel/sof-tplg/sof-icl-es8336-ssp0.tplg
+Dec 13 16:41:22 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: Topology: ABI 3:22:1 Kernel ABI 3:23:1
+Dec 13 16:41:22 ubuntu kernel: sof-essx8336 sof-essx8336: ASoC: Parent card not yet available, widget card binding deferred
+Dec 13 16:41:22 ubuntu kernel: sof-essx8336 sof-essx8336: hda_dsp_hdmi_build_controls: no PCM in topology for HDMI converter 3
+Dec 13 16:41:22 ubuntu kernel: input: sof-essx8336 Headset as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input12
+Dec 13 16:41:22 ubuntu kernel: input: sof-essx8336 HDMI/DP,pcm=5 as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input13
+Dec 13 16:41:22 ubuntu kernel: input: sof-essx8336 HDMI/DP,pcm=6 as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input14
+Dec 13 16:41:22 ubuntu kernel: input: sof-essx8336 HDMI/DP,pcm=7 as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input15
+Dec 13 16:41:22 ubuntu kernel: Bluetooth: hci0: Waiting for firmware download to complete
+Dec 13 16:41:22 ubuntu kernel: Bluetooth: hci0: Firmware loaded in 1828225 usecs
+Dec 13 16:41:22 ubuntu kernel: Bluetooth: hci0: Firmware revision 0.0 build 83 week 7 2026
+Dec 13 16:41:26 ubuntu kernel: audit: type=1400 audit(1797180086.876:6): apparmor="STATUS" operation="profile_load" profile="unconfined" name="snap-update-ns.firmware-updater" pid=1962 comm="apparmor_parser"
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:42:08 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:52:01 ubuntu kernel: sof-essx8336 sof-essx8336: Overriding quirk 0x0 => 0x1
+Dec 13 16:52:01 ubuntu kernel: sof-essx8336 sof-essx8336: quirk mask 0x1
+Dec 13 16:52:01 ubuntu kernel: sof-essx8336 sof-essx8336: quirk SSP1
+Dec 13 16:52:01 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: loading topology: intel/sof-tplg/sof-icl-es8336-ssp0.tplg
+Dec 13 16:52:01 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: Topology: ABI 3:22:1 Kernel ABI 3:23:1
+Dec 13 16:52:01 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: error: can't connect DAI SSP0.OUT stream SSP0-Codec
+Dec 13 16:52:01 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: failed to add widget type 27 name : SSP0.OUT stream SSP0-Codec
+Dec 13 16:52:01 ubuntu kernel: sof-essx8336 sof-essx8336: ASoC: failed to load widget SSP0.OUT
+Dec 13 16:52:01 ubuntu kernel: sof-essx8336 sof-essx8336: ASoC: topology: could not load header: -22
+Dec 13 16:52:01 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: tplg intel/sof-tplg/sof-icl-es8336-ssp0.tplg component load failed -22
+Dec 13 16:52:01 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: error: failed to load DSP topology -22
+Dec 13 16:52:01 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-22): at snd_soc_component_probe() on 0000:00:1f.3
+Dec 13 16:52:01 ubuntu kernel: sof-essx8336 sof-essx8336: ASoC: failed to instantiate card -22
+Dec 13 16:52:01 ubuntu kernel: sof-essx8336 sof-essx8336: snd_soc_register_card failed: -22
+Dec 13 16:52:01 ubuntu kernel: sof-essx8336 sof-essx8336: probe with driver sof-essx8336 failed with error -22
+Dec 13 16:53:14 ubuntu kernel: sof-essx8336 sof-essx8336: Overriding quirk 0x0 => 0x80
+Dec 13 16:53:14 ubuntu kernel: sof-essx8336 sof-essx8336: quirk mask 0x80
+Dec 13 16:53:14 ubuntu kernel: sof-essx8336 sof-essx8336: quirk SSP0
+Dec 13 16:53:14 ubuntu kernel: sof-essx8336 sof-essx8336: quirk headphone GPIO enabled
+Dec 13 16:53:14 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: loading topology: intel/sof-tplg/sof-icl-es8336-ssp0.tplg
+Dec 13 16:53:14 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: Topology: ABI 3:22:1 Kernel ABI 3:23:1
+Dec 13 16:53:14 ubuntu kernel: sof-essx8336 sof-essx8336: ASoC: Parent card not yet available, widget card binding deferred
+Dec 13 16:53:15 ubuntu kernel: sof-essx8336 sof-essx8336: hda_dsp_hdmi_build_controls: no PCM in topology for HDMI converter 3
+Dec 13 16:53:15 ubuntu kernel: input: sof-essx8336 Headset as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input16
+Dec 13 16:53:15 ubuntu kernel: input: sof-essx8336 HDMI/DP,pcm=5 as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input17
+Dec 13 16:53:15 ubuntu kernel: input: sof-essx8336 HDMI/DP,pcm=6 as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input18
+Dec 13 16:53:15 ubuntu kernel: input: sof-essx8336 HDMI/DP,pcm=7 as /devices/pci0000:00/0000:00:1f.3/sof-essx8336/sound/card0/input19
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm6 (HDMI 2), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ipc tx error for 0x60010000 (msg/reply size: 108/20): -5
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: sof_ipc3_pcm_hw_params: pcm7 (HDMI 3), dir 0: STREAM_PCM_PARAMS ipc failed for stream_tag 1
+Dec 13 16:53:16 ubuntu kernel: sof-audio-pci-intel-icl 0000:00:1f.3: ASoC error (-5): at snd_soc_pcm_component_prepare() on 0000:00:1f.3
+
+===== Installed Intel SOF firmware and topology files =====
+/lib/firmware/intel/IntcSST2.bin.zst
+/lib/firmware/intel/fw_sst_0f28.bin-48kHz_i2s_master.zst
+/lib/firmware/intel/fw_sst_0f28.bin.zst
+/lib/firmware/intel/fw_sst_0f28_ssp0.bin.zst
+/lib/firmware/intel/fw_sst_22a8.bin.zst
+/lib/firmware/intel/sof-ace-tplg/sof-adl-cs42l43-l0-cs35l56-l23.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-adl-rt711-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-adl-rt711-l0-rt1308-l12-rt715-l3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-adl-rt711-l0-rt1316-l12-rt714-l3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-adl-rt711-l0-rt1316-l13-rt714-l2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-cs42l43-l0-cs35l56-l2-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-cs42l43-l0-cs35l56-l2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-cs42l43-l0-cs35l56-l23.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-cs42l43-l0.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-cs42l43-l2-cs35l56-l3-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-cs42l43-l2-cs35l56-l3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-cs42l43-l2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-dmic-2ch-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-dmic-2ch-id3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-dmic-2ch-id4.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-dmic-2ch-id5.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-dmic-4ch-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-dmic-4ch-id3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-dmic-4ch-id4.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-dmic-4ch-id5.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-rt711-l0-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-rt711-l0-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-rt711-l0-rt1316-l3-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-rt711-l0-rt1316-l3-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-rt711-l0-rt1316-l3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-rt711-l0.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-arl-rt722-l0_rt1320-l2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-1ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-ace1-1ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-ace1-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-ace1-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-ace1-idisp-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-ace1-idisp-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-ace3-1ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-ace3-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-ace3-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-ace3-idisp-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-ace3-idisp-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-cavs25-1ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-cavs25-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-cavs25-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-cavs25-idisp-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-cavs25-idisp-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-idisp-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-idisp-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic-idisp.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hda-generic.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hdmi-pcm5-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hdmi-pcm5-id3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hdmi-pcm5-id4.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hdmi-pcm5-id5.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hdmi-pcm5-id6.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-hdmi-pcm5-id7.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-cs42l43-l0-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-cs42l43-l0-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-cs42l43-l0-cs35l56-l23-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-cs42l43-l0-cs35l56-l23-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-cs42l43-l0-cs35l56-l23.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-cs42l43-l0-cs35l56-l3-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-cs42l43-l0-cs35l56-l3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-cs42l43-l0.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-cs42l43-l2-cs35l56x6-l13.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-dmic-2ch-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-dmic-2ch-id3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-dmic-2ch-id4.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-dmic-2ch-id5.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-dmic-4ch-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-dmic-4ch-id3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-dmic-4ch-id4.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-dmic-4ch-id5.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-rt1318-l12-rt714-l0.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-rt1320-l12-rt714-l0.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-rt711-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-rt711-l0-rt1316-l23-rt714-l1.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-rt712-l2-rt1320-l1.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-rt712-l2-rt1712-l3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-rt713-l0-rt1318-l1-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-rt713-l0-rt1318-l1.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-rt713-l2-rt1320-l13.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-lnl-rt722-l0.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-cs35l56-l01-fb6.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-cs35l56-l01-fb8.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-cs42l43-l0-cs35l56-l12.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-cs42l43-l0-cs35l56-l23.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-cs42l43-l0.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-cs42l43-l3-cs35l56-l01-spkagg.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-dmic-2ch-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-dmic-2ch-id3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-dmic-2ch-id4.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-dmic-2ch-id5.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-dmic-4ch-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-dmic-4ch-id3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-dmic-4ch-id4.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-dmic-4ch-id5.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-es83x6-ssp1-hdmi-ssp02.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-es83x6-ssp1.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-hdmi-ssp02.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-max98357a-rt5682-google-aec.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-max98357a-rt5682-ssp2-ssp0-2ch-pdm1-google-aec.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-max98357a-rt5682-ssp2-ssp0-2ch-pdm1.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-max98357a-rt5682-ssp2-ssp0-google-aec.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-max98357a-rt5682-ssp2-ssp0.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-max98357a-rt5682.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-max98360a-rt5682.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt1019-rt5682.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt1318-l12-rt714-l0.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt5650-dts-google-aec.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt5650-dts.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt5650.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt711-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt711-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt711-l0-rt1316-l23-rt714-l1.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt711-l0-rt1316-l3-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt711-l0-rt1316-l3-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt711-l0-rt1316-l3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt712-l0-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt712-l0-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt712-l0-rt1712-l3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt712-l0.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt712-vb-l0.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt713-l0-rt1316-l12-rt1713-l3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt713-l0-rt1316-l12.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt713-l0-rt1318-l1-rt1713-l3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt713-l0-rt1318-l12-rt1713-l3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-rt722-l0.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-mtl-sdw-cs42l42-l0-max98363-l2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-cs42l43-agg-l3-cs35l56-l2-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-cs42l43-agg-l3-cs35l56-l2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-cs42l43-l2-cs35l56x6-l13.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-dmic-2ch-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-dmic-2ch-id3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-dmic-2ch-id4.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-dmic-2ch-id5.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-dmic-4ch-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-dmic-4ch-id3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-dmic-4ch-id4.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-dmic-4ch-id5.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-es8336-ssp1.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-es83x6-ssp1-hdmi-ssp02.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-hdmi-ssp02.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt711-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt711-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt711-rt1308-mono-rt715.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt711-rt1308-rt715.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt711.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt712-l2-rt1320-l1.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt712-l3-rt1320-l2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt712-l3-rt1320-l3-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt712-l3-rt1320-l3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt713-l2-rt1320-l13.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt713-l3-rt1320-l12.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt715-rt711-rt1308-mono.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt721-4ch-96k.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt721-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt721.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt722-192k.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt722-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt722-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt722-96k.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt722-l0-rt1320-l23-2ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt722-l0-rt1320-l23-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt722-l0-rt1320-l23.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-rt722.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-ptl-tas2563-rt5682.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-rpl-cs42l43-l0.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-sdca-1amp-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-sdca-2amp-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-sdca-3amp-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-sdca-4amp-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-sdca-jack-id0.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-sdca-mic-id4.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-sdw-generic.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-tgl-cs35l56-l01-fb8.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-tgl-cs42l43-l3-cs35l56-l01.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-tgl-rt711-rt1308-4ch.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-tgl-rt711-rt1308-rt715.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-tgl-rt711-rt1316-rt714.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-tgl-rt712.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-tgl-rt715-rt711-rt1308-mono.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-wcl-dmic-2ch-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-wcl-dmic-2ch-id3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-wcl-dmic-2ch-id4.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-wcl-dmic-2ch-id5.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-wcl-dmic-4ch-id2.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-wcl-dmic-4ch-id3.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-wcl-dmic-4ch-id4.tplg
+/lib/firmware/intel/sof-ace-tplg/sof-wcl-dmic-4ch-id5.tplg
+/lib/firmware/intel/sof-ipc4-tplg/sof-adl-cs42l43-l0-cs35l56-l23.tplg
+/lib/firmware/intel/sof-ipc4-tplg/sof-adl-rt711-4ch.tplg
+/lib/firmware/intel/sof-ipc4-tplg/sof-adl-rt711-l0-rt1308-l12-rt715-l3.tplg
+/lib/firmware/intel/sof-ipc4-tplg/sof-adl-rt711-l0-rt1316-l12-rt714-l3.tplg
+/lib/firmware/intel/sof-ipc4-tplg/sof-adl-rt711-l0-rt1316-l13-rt714-l2.tplg
+/lib/firmware/intel/sof-ipc4-tplg/sof-arl-cs42l43-l0-cs35l56-l2-2ch.tplg
+
+--- ALSA UCM profiles related to SOF/SST or this laptop ---
+/usr/share/alsa/ucm2/Intel/SOF/SOF.conf
+/usr/share/alsa/ucm2/Intel/sof-ehl-rt5660/sof-ehl-rt5660.conf
+/usr/share/alsa/ucm2/Intel/sof-essx8336/sof-essx8336.conf
+/usr/share/alsa/ucm2/Intel/sof-glkda7219max/sof-glkda7219max.conf
+/usr/share/alsa/ucm2/Intel/sof-hda-dsp/HiFi-sof.conf
+/usr/share/alsa/ucm2/Intel/sof-hda-dsp/sof-hda-dsp.conf
+/usr/share/alsa/ucm2/MediaTek/mt8195-sof/mt6359-rt1019-rt5682/sof-mt8195-mt6359-rt1019-rt5682.conf
+/usr/share/alsa/ucm2/MediaTek/mt8196-sof/nau8825-nau8318/sof-mt8196-nau8825-nau8318.conf
+/usr/share/alsa/ucm2/MediaTek/mt8365-evk/sof/SOF.conf
+/usr/share/alsa/ucm2/MediaTek/mt8365-evk/sof/sof-mt8365-evk.conf
+/usr/share/alsa/ucm2/MediaTek/mt8390-evk/sof/sof-mt8390-evk.conf
+/usr/share/alsa/ucm2/MediaTek/sof-mt8395-evk/sof-mt8395-evk.conf
+/usr/share/alsa/ucm2/Qualcomm/x1e80100/MICROSOFT-Surface-Pro-12in.conf
+/usr/share/alsa/ucm2/blobs/sof/ipc4/drc/passthrough.bin
+/usr/share/alsa/ucm2/sof-soundwire/sof-soundwire.conf
+
+===== Desktop audio services and routes =====
+
+$ pactl list short cards
+213	alsa_card.pci-0000_00_1f.3-platform-sof-essx8336	alsa
+
+$ pactl list short sinks
+214	alsa_output.pci-0000_00_1f.3-platform-sof-essx8336.stereo-fallback	PipeWire	s32le 2ch 48000Hz	RUNNING
+
+$ pactl list short sources
+214	alsa_output.pci-0000_00_1f.3-platform-sof-essx8336.stereo-fallback.monitor	PipeWire	s32le 2ch 48000Hz	RUNNING
+215	alsa_input.pci-0000_00_1f.3-platform-sof-essx8336.stereo-fallback	PipeWire	s32le 2ch 48000Hz	SUSPENDED
+
+$ wpctl status
+PipeWire 'pipewire-0' [1.6.2, ubuntu@ubuntu, cookie:1488677664]
+ └─ Clients:
+        34. speech-dispatcher-dummy             [1.6.2, ubuntu@ubuntu, pid:13720]
+        47. WirePlumber                         [1.6.2, ubuntu@ubuntu, pid:10705]
+        53. GNOME Shell Volume Control          [1.6.2, ubuntu@ubuntu, pid:4048]
+        54. GNOME Settings                      [1.6.2, ubuntu@ubuntu, pid:9683]
+        55. WirePlumber [export]                [1.6.2, ubuntu@ubuntu, pid:10705]
+        64. gnome-shell                         [1.6.2, ubuntu@ubuntu, pid:4048]
+        66. xdg-desktop-portal                  [1.6.2, ubuntu@ubuntu, pid:4815]
+        70. pipewire                            [1.6.2, ubuntu@ubuntu, pid:10956]
+        71. libcanberra                         [1.6.2, ubuntu@ubuntu, pid:4264]
+        72. GNOME Settings                      [1.6.2, ubuntu@ubuntu, pid:9683]
+        75. GNOME Volume Control Media Keys     [1.6.2, ubuntu@ubuntu, pid:4264]
+        76. Mutter                              [1.6.2, ubuntu@ubuntu, pid:4048]
+        83. Firefox                             [1.6.2, ubuntu@ubuntu, pid:6898]
+        86. wpctl                               [1.6.2, ubuntu@ubuntu, pid:14841]
+
+Audio
+ ├─ Devices:
+ │      62. Ice Lake-LP Smart Sound Technology Audio Controller [alsa]
+ │  
+ ├─ Sinks:
+ │  *   61. Ice Lake-LP Smart Sound Technology Audio Controller Stereo [vol: 0.40]
+ │  
+ ├─ Sources:
+ │      40. Ice Lake-LP Smart Sound Technology Audio Controller Stereo [vol: 1.00]
+ │  
+ ├─ Filters:
+ │  
+ └─ Streams:
+        67. speech-dispatcher-dummy                                     
+             80. output_FL       > Stereo:playback_FL	[paused]
+             87. output_FR       > Stereo:playback_FR	[paused]
+        78. GNOME Settings                                              
+             46. input_FR        < Stereo:monitor_FR	[active]
+             52. monitor_FR     
+             63. monitor_FL     
+             68. input_FL        < Stereo:monitor_FL	[active]
+
+Video
+ ├─ Devices:
+ │      39. USB 2.0 Camera: USB Camera          [libcamera]
+ │      41. USB 2.0 Camera                      [v4l2]
+ │      42. USB 2.0 Camera                      [v4l2]
+ │  
+ ├─ Sinks:
+ │  
+ ├─ Sources:
+ │  *   38. USB 2.0 Camera (V4L2)              
+ │  
+ ├─ Filters:
+ │  
+ └─ Streams:
+
+Settings
+ └─ Default Configured Devices:
+
+===== Optional functional playback and microphone tests =====
+Play a short 440 Hz tone through the default output? [y/N] 
+speaker-test 1.2.15.2
+
+Playback device is default
+Stream parameters are 48000Hz, S16_LE, 2 channels
+Sine wave rate is 440.0000Hz
+Rate set to 48000Hz (requested 48000Hz)
+Buffer size range from 64 to 1048576
+Period size range from 32 to 524288
+Periods = 4
+was set period_size = 12000
+was set buffer_size = 48000
+ 0 - Front Left
+ 1 - Front Right
+Time per period = 5.010420
+[Speaker test completed; confirm you heard the tone.]
+Record 5 seconds from the default input and play it back? [y/N] Warning: Some sources (like microphones) may produce inaudible results
+         with 8-bit sampling. Use '-f' argument to increase resolution
+         e.g. '-f S16_LE'.
+Recording WAVE '/tmp/cmlsofaudio-mic-test.fBLG7c' : Unsigned 8 bit, Rate 8000 Hz, Mono
+[Capture completed; playing the temporary recording now.]
+Playing WAVE '/tmp/cmlsofaudio-mic-test.fBLG7c' : Unsigned 8 bit, Rate 8000 Hz, Mono
+[Capture playback completed; confirm the recording is audible.]
+
+===== Initial evidence summary (not a compatibility verdict) =====
+* Controller ID: does not match this project's current PCI match; porting is likely needed.
+* Intel audio controller: a candidate was listed by lspci; inspect its ID and Kernel driver above.
+* Linux driver, firmware/topology, codec, and playback/capture evidence must be reviewed together.
+* Linux working audio is strong reference evidence, but does not by itself prove macOS driver compatibility.
+
+The report may contain hardware and system details. Review it before sharing.
+Report complete: /home/ubuntu/cmlsofaudio-linux-report-20261213-171008.txt
