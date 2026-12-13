@@ -57,8 +57,19 @@ SRCDIR = $(KEXT_NAME)
 SRCS = $(SRCDIR)/CmlSOFAudioDevice.cpp
 OBJS = $(SRCS:.cpp=.o) $(SRCDIR)/sof_firmware_embed.o
 
+# Ice Lake scaffold target. It reuses the same implementation with a
+# different platform configuration, firmware asset, Info.plist, and IOKit
+# class name. Audio/topology/ES8336 are not implemented yet.
+ICL_NAME = IclSOFAudio
+ICL_BUNDLE = $(ICL_NAME).kext
+ICL_OBJDIR = build/icl
+ICL_CXXFLAGS = $(CXXFLAGS) -DSOFAUDIO_PLATFORM_ICL
+ICL_OBJS = $(ICL_OBJDIR)/CmlSOFAudioDevice.o $(ICL_OBJDIR)/sof_firmware_embed.o
+
 # Build targets
 all: $(KEXT_BUNDLE)
+
+icl: $(ICL_BUNDLE)
 
 $(KEXT_BUNDLE): $(OBJS)
 	@echo "=== Linking $(KEXT_NAME) ==="
@@ -67,15 +78,33 @@ $(KEXT_BUNDLE): $(OBJS)
 	cp $(SRCDIR)/Info.plist $(KEXT_BUNDLE)/Contents/
 	@echo "=== Build complete: $(KEXT_BUNDLE) ==="
 
+$(ICL_BUNDLE): $(ICL_OBJS)
+	@echo "=== Linking $(ICL_NAME) ==="
+	mkdir -p $(ICL_BUNDLE)/Contents/MacOS
+	$(CXX) $(LDFLAGS) -o $(ICL_BUNDLE)/Contents/MacOS/$(ICL_NAME) $(ICL_OBJS)
+	cp IclSOFAudio/Info.plist $(ICL_BUNDLE)/Contents/
+	@echo "=== Build complete: $(ICL_BUNDLE) (scaffold) ==="
+
 %.o: %.cpp
 	@echo "=== Compiling $< ==="
 	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(ICL_OBJDIR)/CmlSOFAudioDevice.o: $(SRCDIR)/CmlSOFAudioDevice.cpp \
+		$(SRCDIR)/CmlSOFAudioDevice.hpp $(SRCDIR)/PlatformConfig.hpp
+	@echo "=== Compiling $< (Ice Lake) ==="
+	mkdir -p $(ICL_OBJDIR)
+	$(CXX) $(ICL_CXXFLAGS) -c $< -o $@
 
 $(SRCDIR)/sof_firmware_embed.o: $(SRCDIR)/sof_firmware_embed.s $(SRCDIR)/Firmware/sof-cml.ri
 	@echo "=== Embedding firmware ==="
 	$(AS) $(ASFLAGS) -c $< -o $@
 
-clean:
-	rm -rf $(KEXT_BUNDLE) $(OBJS)
+$(ICL_OBJDIR)/sof_firmware_embed.o: IclSOFAudio/sof_firmware_embed.s IclSOFAudio/Firmware/sof-icl.ri
+	@echo "=== Embedding Ice Lake firmware ==="
+	mkdir -p $(ICL_OBJDIR)
+	$(AS) $(ASFLAGS) -c $< -o $@
 
-.PHONY: all clean
+clean:
+	rm -rf $(KEXT_BUNDLE) $(OBJS) $(ICL_BUNDLE) build
+
+.PHONY: all icl clean

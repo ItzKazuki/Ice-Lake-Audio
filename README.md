@@ -55,6 +55,16 @@ make -C kext        # -> kext/CmlSOFAudio.kext
 make -C plugin      # -> plugin/CmlSOFAudioPlugin.driver
 ```
 
+The experimental Ice Lake target builds separately (scaffold only — it boots
+the DSP but does not implement audio yet):
+
+```sh
+make -C kext icl    # -> kext/IclSOFAudio.kext
+```
+
+See the [Ice Lake porting guide](docs/PORTING-ICELAKE.md) for its current scope
+and remaining work.
+
 Prebuilt binaries are attached to each GitHub **Release**.
 
 ## Install

@@ -7,10 +7,12 @@ Infinix INBOOK X2 using the Linux SOF/ALSA implementation as the hardware
 reference. This is not a request to change the current HP Chromebook C1030
 driver's identity or silently broaden its hardware match.
 
-**Status: hardware identified; no macOS port implemented or validated.** The
-Linux report is useful evidence that the controller and an ES8336 sound card
-can initialize under Linux. It does not establish that the current C1030 kext,
-firmware, topology, or codec sequences work on this laptop.
+**Status: hardware identified; scaffold target added; no functional macOS port
+implemented or validated.** The Linux report is useful evidence that the
+controller and an ES8336 sound card can initialize under Linux. It does not
+establish that the current C1030 kext, firmware, topology, or codec sequences
+work on this laptop. A separate `IclSOFAudio.kext` build target now exists, but
+it only covers PCI/firmware/I2C scaffolding and does not produce audio.
 
 For the code-level checklist, see the [Ice Lake porting guide](PORTING-ICELAKE.md).
 

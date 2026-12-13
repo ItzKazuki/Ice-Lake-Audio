@@ -1,6 +1,8 @@
 #ifndef CmlSOFAudioDevice_hpp
 #define CmlSOFAudioDevice_hpp
 
+#include "PlatformConfig.hpp"
+
 #include <IOKit/IOService.h>
 #include <IOKit/IOUserClient.h>
 #include <IOKit/IOCommandGate.h>
@@ -155,14 +157,19 @@ private:
     // work — delegate it to the PCI D3 auto-power transition.
     void shutdownForSleepGated();
 
-    // I2C + RT5682 codec
+    // I2C + platform codec
     IOPCIDevice *i2cPciDevice;
     IOMemoryMap *i2cBarMap;
     volatile UInt8 *i2cBase;
     bool initI2C();
     bool i2cWrite16(UInt16 reg, UInt16 val);
     UInt16 i2cRead16(UInt16 reg);
+    bool initCodec();
+#ifdef SOFAUDIO_PLATFORM_ICL
+    bool initES8336();
+#else
     bool initRT5682();
+#endif
 
     // Playback shared DMA buffer
     IOBufferMemoryDescriptor *sharedDmaBuf;

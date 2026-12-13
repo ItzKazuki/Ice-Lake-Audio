@@ -5,9 +5,43 @@ machine. The current hardware evidence comes from an Infinix INBOOK X2; see
 [the Infinix handoff](PORTING-INFINIX-INBOOK-X2.md) and the
 [Linux diagnostic report](reports/cmlsofaudio-linux-report-20261213-171008.txt).
 
-> **Status: not implemented and not validated.** This document describes the
-> work required, not a supported configuration. Linux playback/capture success
-> is not evidence that the macOS kext, firmware, topology, or codec path works.
+> **Status: scaffold only — no audio yet.** The Ice Lake build target, PCI/I2C
+> IDs, firmware embedding, and an ES8336 stub now exist. DSP boot and hardware
+> validation are still pending. Audio, topology, codec routing, GPIO, and
+> capture are not implemented. Linux playback/capture success is not evidence
+> that the macOS kext, firmware, topology, or codec path works.
+
+## Current scaffold
+
+Build it with:
+
+```sh
+make -C kext icl    # -> kext/IclSOFAudio.kext
+```
+
+Implemented in the tree:
+
+- `kext/IclSOFAudio.kext` build target (`make -C kext icl`), separate from the
+  C1030 bundle.
+- PCI match `8086:34c8`, I2C controller match `8086:34c5`, and a distinct
+  `IclSOFAudioDevice` / `IclSOFAudioUserClient` IOKit class.
+- `sof-icl.ri` embedded as `kext/IclSOFAudio/Firmware/sof-icl.ri`.
+- `initCodec()` platform dispatch with an `initES8336()` stub that only
+  initializes the I2C controller; it deliberately does **not** replay RT5682
+  registers.
+- Ice Lake firmware-boot path that skips the CML SSP0/SSP1/DMIC pipelines and
+  makes `startPlayback()` / `startCapture()` return
+  `kIOReturnUnsupported` until the real topology exists.
+
+Not implemented yet:
+
+- ICL topology/component IDs and SSP0 DAI_CONFIG.
+- ES8336 register initialization, speaker/headphone routing, and jack detect.
+- Ice Lake GPIO resources.
+- Capture format and plugin conversion.
+- HAL plugin lookup of `IclSOFAudioDevice` (the existing plugin still searches
+  for `CmlSOFAudioDevice`).
+- Any hardware load, sleep/wake, or audible-audio validation.
 
 ## Why this is a separate port
 

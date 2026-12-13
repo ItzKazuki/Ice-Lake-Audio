@@ -2,7 +2,7 @@
 .globl _sof_fw_data
 .globl _sof_fw_size
 _sof_fw_data:
-.incbin "CmlSOFAudio/Firmware/sof-cml.ri"
+.incbin "IclSOFAudio/Firmware/sof-icl.ri"
 _sof_fw_data_end:
 
 .section __DATA,__sof_fwsz

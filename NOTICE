@@ -21,7 +21,16 @@ components, each under its own license:
    Copyright (c) 2016 Intel Corporation. Copyright 2020 NXP.
    Upstream: https://github.com/thesofproject/sof
 
-3. Hardware register / protocol references
+3. Sound Open Firmware (SOF) — Intel Ice Lake DSP firmware
+   File: kext/IclSOFAudio/Firmware/sof-icl.ri
+   Intel Sound Open Firmware binary for Ice Lake, from thesofproject/sof-bin
+   (v2.2.x/sof-v2.2/intel-signed/sof-icl.ri). Used by the experimental
+   Ice Lake target and embedded via kext/IclSOFAudio/sof_firmware_embed.s.
+   Licensed BSD-3-Clause. Full text: LICENSE.sof
+   Copyright (c) 2016 Intel Corporation. Copyright 2020 NXP.
+   Upstream: https://github.com/thesofproject/sof-bin
+
+4. Hardware register / protocol references
    Comments in the source attribute specific register values and SOF IPC /
    topology wire-format values to the upstream Linux kernel drivers
    (e.g. sound/soc/codecs/rt5682.c, sound/soc/sof/...). These are factual

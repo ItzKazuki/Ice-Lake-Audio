@@ -53,12 +53,18 @@ static void freeDma(DmaBuf *b) {
 }
 
 // Kext module entry
-extern "C" kern_return_t CmlSOFAudio_start(kmod_info_t *ki, void *data);
-extern "C" kern_return_t CmlSOFAudio_stop(kmod_info_t *ki, void *data);
+extern "C" kern_return_t SOFAUDIO_KMOD_START(kmod_info_t *ki, void *data);
+extern "C" kern_return_t SOFAUDIO_KMOD_STOP(kmod_info_t *ki, void *data);
 __attribute__((visibility("default")))
-KMOD_EXPLICIT_DECL(com.hackintosh.CmlSOFAudio, "1.1.5", CmlSOFAudio_start, CmlSOFAudio_stop)
-kern_return_t CmlSOFAudio_start(kmod_info_t *ki, void *data) { return KERN_SUCCESS; }
-kern_return_t CmlSOFAudio_stop(kmod_info_t *ki, void *data) { return KERN_SUCCESS; }
+#ifdef SOFAUDIO_PLATFORM_ICL
+KMOD_EXPLICIT_DECL(com.hackintosh.IclSOFAudio, SOFAUDIO_VERSION,
+                   IclSOFAudio_start, IclSOFAudio_stop)
+#else
+KMOD_EXPLICIT_DECL(com.hackintosh.CmlSOFAudio, SOFAUDIO_VERSION,
+                   CmlSOFAudio_start, CmlSOFAudio_stop)
+#endif
+kern_return_t SOFAUDIO_KMOD_START(kmod_info_t *ki, void *data) { return KERN_SUCCESS; }
+kern_return_t SOFAUDIO_KMOD_STOP(kmod_info_t *ki, void *data) { return KERN_SUCCESS; }
 
 // Embedded firmware
 extern "C" const unsigned char sof_fw_data[];
@@ -323,7 +329,7 @@ IOService *CmlSOFAudioDevice::probe(IOService *provider, SInt32 *score) {
     IOPCIDevice *pci = OSDynamicCast(IOPCIDevice, provider);
     if (!pci) return nullptr;
     if (pci->configRead16(kIOPCIConfigVendorID) != 0x8086 ||
-        pci->configRead16(kIOPCIConfigDeviceID) != 0x02c8) return nullptr;
+        pci->configRead16(kIOPCIConfigDeviceID) != SOFAUDIO_PCI_DEVICE_ID) return nullptr;
     return this;
 }
 
@@ -436,11 +442,11 @@ fail:
     return false;
 }
 
-// ==================== I2C + RT5682 ====================
+// ==================== I2C + platform codec ====================
 
 bool CmlSOFAudioDevice::initI2C() {
-    // Find Intel LPSS I2C4 controller (PCI 8086:02c5)
-    // This is the bus where RT5682 lives (confirmed by Linux: PCI 00:19.0)
+    // Find the platform LPSS I2C4 controller. C1030: 8086:02c5 (RT5682);
+    // Ice Lake target: 8086:34c5 (ES8336). Confirm the bus in Linux/ACPI.
     if (!i2cPciDevice) {
         OSDictionary *match = IOService::serviceMatching("IOPCIDevice");
         OSIterator *iter = IOService::getMatchingServices(match);
@@ -449,7 +455,7 @@ bool CmlSOFAudioDevice::initI2C() {
             while ((svc = (IOService *)iter->getNextObject())) {
                 IOPCIDevice *pci = OSDynamicCast(IOPCIDevice, svc);
                 if (pci && pci->configRead16(kIOPCIConfigVendorID) == 0x8086 &&
-                    pci->configRead16(kIOPCIConfigDeviceID) == 0x02c5) {
+                    pci->configRead16(kIOPCIConfigDeviceID) == SOFAUDIO_I2C_DEVICE_ID) {
                     i2cPciDevice = pci;
                     i2cPciDevice->retain();
                     break;
@@ -459,7 +465,12 @@ bool CmlSOFAudioDevice::initI2C() {
         }
         if (match) match->release();
     }
-    if (!i2cPciDevice) { setProperty("I2C", "PCI 8086:02c5 not found"); return false; }
+    if (!i2cPciDevice) {
+        char msg[64];
+        snprintf(msg, sizeof(msg), "PCI 8086:%04x not found", SOFAUDIO_I2C_DEVICE_ID);
+        setProperty("I2C", msg);
+        return false;
+    }
 
     // Power up I2C controller: D0 state, bus master, memory enable
     i2cPciDevice->setBusMasterEnable(true);
@@ -491,8 +502,8 @@ bool CmlSOFAudioDevice::initI2C() {
     // Fast mode SCL timing (for ~120MHz LPSS clock)
     wr32(i2cBase, DW_IC_FS_SCL_HCNT, 0x003C);
     wr32(i2cBase, DW_IC_FS_SCL_LCNT, 0x0082);
-    // Target address
-    wr32(i2cBase, DW_IC_TAR, RT5682_I2C_ADDR);
+    // Target address (RT5682 on C1030; ES8336 on the Ice Lake target)
+    wr32(i2cBase, DW_IC_TAR, SOFAUDIO_CODEC_I2C_ADDR);
     // Disable all interrupts
     wr32(i2cBase, DW_IC_INTR_MASK, 0);
 
@@ -566,6 +577,26 @@ UInt16 CmlSOFAudioDevice::i2cRead16(UInt16 reg) {
     return ((UInt16)hi << 8) | lo;
 }
 
+bool CmlSOFAudioDevice::initCodec() {
+#if SOFAUDIO_PLATFORM_ICL
+    return initES8336();
+#else
+    return initRT5682();
+#endif
+}
+
+#if SOFAUDIO_PLATFORM_ICL
+bool CmlSOFAudioDevice::initES8336() {
+    if (!initI2C()) return false;
+
+    // Do not reuse the RT5682 register sequence here. ES8336 register
+    // initialization, routing, and jack handling must be ported from the
+    // Linux es8336.c + sof_es8336.c path after the board's I2C address,
+    // GPIO resources, and topology are captured on the target machine.
+    setProperty("Codec", "ES8336: I2C ready; register init pending");
+    return false;
+}
+#else
 bool CmlSOFAudioDevice::initRT5682() {
     if (!initI2C()) return false;
 
@@ -683,6 +714,7 @@ bool CmlSOFAudioDevice::initRT5682() {
     setProperty("RT5682", "Init OK");
     return true;
 }
+#endif // SOFAUDIO_PLATFORM_ICL
 
 // ==================== DSP Init (called from start and wake) ====================
 
@@ -976,6 +1008,16 @@ bool CmlSOFAudioDevice::initDSP() {
                 if (spibCap) wr32(hda, spibCap + 0x04, 0);
                 streamReset(hda, sd);
 
+#if SOFAUDIO_PLATFORM_ICL
+                // Ice Lake scaffold: firmware boot only. Pipeline component
+                // IDs, SSP0 DAI_CONFIG, and ES8336 routing must come from the
+                // target's decoded topology + Linux machine driver before any
+                // PCM stream is instantiated.
+                initCodec();
+                hwReady = true;
+                setProperty("Topology", "ICL: no pipelines (scaffold)");
+                setProperty("Status", "DSP ready; Ice Lake audio not implemented");
+#else
                 // ==================== PIPELINE 1: SSP0 Headphone ====================
                 int ipcOk = 0, ipcFail = 0;
                 auto countIpc = [&](UInt32 r) { if (r == 0) ipcOk++; else ipcFail++; };
@@ -1182,7 +1224,8 @@ bool CmlSOFAudioDevice::initDSP() {
                     }
                 }
 
-                // GPIO for MAX98357A
+#if SOFAUDIO_HAS_MAX98357A
+                // GPIO for MAX98357A (C1030 only)
                 { IOMemoryDescriptor *gpioComm = IOMemoryDescriptor::withPhysicalAddress(
                       0xFD6D0000, 0x10000, kIODirectionInOut);
                   if (gpioComm) {
@@ -1199,22 +1242,29 @@ bool CmlSOFAudioDevice::initDSP() {
                       gpioComm->release();
                   }
                 }
+#endif
 
-                // Initialize RT5682 AFTER all pipelines (SSP0 DAI_CONFIG enables MCLK)
-                initRT5682();
+                // Initialize the platform codec AFTER all pipelines (the SSP0
+                // DAI_CONFIG enables MCLK for RT5682 on C1030).
+                initCodec();
 
                 // PCM_PARAMS will be sent in startPlayback() — NOT here.
                 // Sending it twice causes firmware to reject the second one.
                 setProperty("Status", "Ready for UserClient");
 
             done_inner: ;
+#endif // SOFAUDIO_PLATFORM_ICL
             } else {
                 wr32(dsp, IPC_HIPCTDR, rd32(dsp, IPC_HIPCTDR) | IPC_BUSY);
                 wr32(dsp, IPC_HIPCTDA, IPC_DONE);
             }
         }
 
+#if SOFAUDIO_PLATFORM_ICL
+        if (hwReady) setProperty("Status", "DSP ready; Ice Lake audio not implemented");
+#else
         setProperty("Status", "OK");
+#endif
 
     cleanup:
         if (spibCap) wr32(hda, spibCap + 0x04, rd32(hda, spibCap + 0x04) & ~(1U << sIdx));
@@ -1249,9 +1299,11 @@ done:
 // clamshell. Acceptable — no deadlocks, no FAILED state, and on actual
 // system sleep shutdownDSPGated() does a proper graceful teardown.
 void CmlSOFAudioDevice::fastMute() {
+#if SOFAUDIO_HAS_RT5682
     if (i2cBase && isPlaying && activePlaybackHost == PIPE1_HOST_ID) {
         i2cWrite16(0x0002, 0x8080);   // HP_CTRL_1: mute L+R
     }
+#endif
     if (sharedDmaBuf) {
         bzero(sharedDmaBuf->getBytesNoCopy(), kCmlSOF_BufferSize);
     }
@@ -1278,9 +1330,13 @@ void CmlSOFAudioDevice::handleClamshellChangeGated(bool closed) {
     // addition to the digital silence. MAX98357A (speaker amp) has no
     // I2C mute — it relies on the DMA-source digital silence above plus
     // its own datasheet-documented idle auto-mute on a DC-0 input signal.
+#if SOFAUDIO_HAS_RT5682
     if (isPlaying && i2cBase && activePlaybackHost == PIPE1_HOST_ID) {
         i2cWrite16(0x0002, closed ? 0x8080 : 0x0000);   // HP_CTRL_1
     }
+#else
+    (void)closed;
+#endif
 }
 
 IOReturn CmlSOFAudioDevice::s_handleClamshellChange(OSObject *o, void *closedArg, void *, void *, void *) {
@@ -1435,6 +1491,7 @@ void CmlSOFAudioDevice::stop(IOService *provider) {
 // ==================== Jack Detection Polling ====================
 
 void CmlSOFAudioDevice::jackPoll(IOTimerEventSource *sender) {
+#if SOFAUDIO_HAS_RT5682
     if (!hwReady || !i2cBase) goto reschedule;
     {
         UInt16 ajd1 = i2cRead16(0x00F0);
@@ -1476,11 +1533,20 @@ void CmlSOFAudioDevice::jackPoll(IOTimerEventSource *sender) {
     }
 reschedule:
     if (sender) sender->setTimeoutMS(500);
+#else
+    // Ice Lake jack detection is not implemented yet; ES8336 uses a different
+    // codec/GPIO path than the RT5682 AJD1 register polled on C1030.
+    (void)sender;
+#endif
 }
 
 // ==================== Playback Control (called by UserClient) ====================
 
 IOReturn CmlSOFAudioDevice::startPlaybackGated() {
+#if SOFAUDIO_PLATFORM_ICL
+    // Scaffold: no Ice Lake playback pipeline or ES8336 route exists yet.
+    return kIOReturnUnsupported;
+#endif
     if (!hwReady || !sharedDmaBuf || !sharedBdlBuf) return kIOReturnNotReady;
     // Stop first if already playing (allows jack re-detection)
     if (isPlaying) stopPlaybackGated();
@@ -1560,11 +1626,13 @@ IOReturn CmlSOFAudioDevice::startPlaybackGated() {
     // Step 3: Detect headphone jack and select output pipeline
     // RT5682 AJD1_CTRL (0x00F0) bit 4: 0=plugged, 1=unplugged
     bool useHeadphone = false;
+#if SOFAUDIO_HAS_RT5682
     if (i2cBase) {
         UInt16 ajd1 = i2cRead16(0x00F0);
         useHeadphone = (ajd1 & 0x0010) == 0;  // bit 4 LOW = jack inserted
         setProperty("Output", useHeadphone ? "Headphone" : "Speaker");
     }
+#endif
     UInt32 activeHost = useHeadphone ? PIPE1_HOST_ID : PIPE7_HOST_ID;
 
     // Step 4: PCM_PARAMS IPC
@@ -1626,6 +1694,7 @@ IOReturn CmlSOFAudioDevice::startPlaybackGated() {
     }
 
     // Step 8: RT5682 PLL + HP power (only needed for headphone output)
+#if SOFAUDIO_HAS_RT5682
     if (i2cBase && useHeadphone) {
         IOSleep(50);
         i2cWrite16(0x0081, 0x1481); i2cWrite16(0x0082, 0xC002);
@@ -1647,6 +1716,7 @@ IOReturn CmlSOFAudioDevice::startPlaybackGated() {
         { char d[32]; snprintf(d, sizeof(d), "CLK=0x%04x", clkDet);
           setProperty("HP-CLK", d); }
     }
+#endif
 
 
     isPlaying = true;
@@ -1681,6 +1751,7 @@ IOReturn CmlSOFAudioDevice::stopPlaybackGated() {
 
     // Clear shared buffer
     // Restore RT5682 HP registers to idle state if headphone was active
+#if SOFAUDIO_HAS_RT5682
     if (i2cBase && activePlaybackHost == PIPE1_HOST_ID) {
         i2cWrite16(0x0083, 0x0000); // PLL_TRACK_1: disable
         i2cWrite16(0x013a, 0x2000); // BCLK control: restore default
@@ -1688,6 +1759,7 @@ IOReturn CmlSOFAudioDevice::stopPlaybackGated() {
         i2cWrite16(0x0002, 0x8080); // HP_CTRL_1: mute L+R
         i2cWrite16(0x0061, 0x0000); // PWR_DIG_1: power down
     }
+#endif
 
     bzero(sharedDmaBuf->getBytesNoCopy(), kCmlSOF_BufferSize);
 
@@ -1713,6 +1785,11 @@ IOReturn CmlSOFAudioDevice::updateSPIB(UInt32 byteOffset) {
 // ==================== Capture Control ====================
 
 IOReturn CmlSOFAudioDevice::startCaptureGated() {
+#if SOFAUDIO_PLATFORM_ICL
+    // Scaffold: ES8336/SSP0 capture parameters are not measured yet, and the
+    // Ice Lake NHLT reports no DMIC devices.
+    return kIOReturnUnsupported;
+#endif
     if (!hwReady || !capDmaBuf || !capBdlBuf) return kIOReturnNotReady;
     if (isCapturing) return kIOReturnSuccess;
 

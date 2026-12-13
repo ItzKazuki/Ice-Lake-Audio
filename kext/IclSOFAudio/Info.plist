@@ -5,21 +5,21 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleExecutable</key>
-	<string>CmlSOFAudio</string>
+	<string>IclSOFAudio</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.hackintosh.CmlSOFAudio</string>
+	<string>com.hackintosh.IclSOFAudio</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>CmlSOFAudio</string>
+	<string>IclSOFAudio</string>
 	<key>CFBundlePackageType</key>
 	<string>KEXT</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.1.5</string>
+	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
-	<string>1.1.5</string>
+	<string>0.1.0</string>
 	<key>OSBundleCompatibleVersion</key>
-	<string>1.1.5</string>
+	<string>0.1.0</string>
 	<key>OSBundleRequired</key>
 	<string>Root</string>
 	<key>OSBundleLibraries</key>
@@ -37,20 +37,20 @@
 	</dict>
 	<key>IOKitPersonalities</key>
 	<dict>
-		<key>CmlSOFAudio</key>
+		<key>IclSOFAudio</key>
 		<dict>
 			<key>CFBundleIdentifier</key>
-			<string>com.hackintosh.CmlSOFAudio</string>
+			<string>com.hackintosh.IclSOFAudio</string>
 			<key>IOClass</key>
-			<string>CmlSOFAudioDevice</string>
+			<string>IclSOFAudioDevice</string>
 			<key>IOProviderClass</key>
 			<string>IOPCIDevice</string>
 			<key>IOPCIMatch</key>
-			<string>0x02c88086</string>
+			<string>0x34c88086</string>
 			<key>IOProbeScore</key>
 			<integer>5000</integer>
 			<key>IOUserClientClass</key>
-			<string>CmlSOFAudioUserClient</string>
+			<string>IclSOFAudioUserClient</string>
 		</dict>
 	</dict>
 </dict>
