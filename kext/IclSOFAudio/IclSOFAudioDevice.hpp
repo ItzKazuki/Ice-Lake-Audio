@@ -1,58 +1,58 @@
-#ifndef CmlSOFAudioDevice_hpp
-#define CmlSOFAudioDevice_hpp
+#ifndef IclSOFAudioDevice_hpp
+#define IclSOFAudioDevice_hpp
 
-#include "PlatformConfig.hpp"
+#include "IclSOFAudioConfig.hpp"
 
 #include <IOKit/IOService.h>
 #include <IOKit/IOUserClient.h>
 #include <IOKit/IOCommandGate.h>
 #include <IOKit/IOWorkLoop.h>
-#include <IOKit/IOTimerEventSource.h>
 #include <IOKit/pci/IOPCIDevice.h>
 #include <IOKit/IOBufferMemoryDescriptor.h>
 #include <IOKit/pwr_mgt/RootDomain.h>
 
 // UserClient method selectors
 enum {
-    kCmlSOF_StartPlayback  = 0,
-    kCmlSOF_StopPlayback   = 1,
-    kCmlSOF_GetPosition    = 2,
-    kCmlSOF_UpdateSPIB     = 3,
-    kCmlSOF_StartCapture   = 4,
-    kCmlSOF_StopCapture    = 5,
-    kCmlSOF_GetCapPosition = 6,
-    kCmlSOF_MethodCount    = 7
+    kIclSOF_StartPlayback  = 0,
+    kIclSOF_StopPlayback   = 1,
+    kIclSOF_GetPosition    = 2,
+    kIclSOF_UpdateSPIB     = 3,
+    kIclSOF_StartCapture   = 4,
+    kIclSOF_StopCapture    = 5,
+    kIclSOF_GetCapPosition = 6,
+    kIclSOF_MethodCount    = 7
 };
 
 // Shared buffer memory types for clientMemoryForType
 enum {
-    kCmlSOF_MemPlayback = 0,
-    kCmlSOF_MemCapture  = 1,
+    kIclSOF_MemPlayback = 0,
+    kIclSOF_MemCapture  = 1,
     // A single 4 KiB page of coordination flags shared with the plugin.
     // Byte 0: clamshell-muted. When non-zero, the plugin bzero's its own
     // just-written output region in DoIOOperation(WriteMix) so the audio
     // stream is digitally silenced at the source — without touching HDA
     // DMA or the DSP (avoids the PCM_PARAMS/FAILED-core-power breakage
     // that a hardware-level pause would cause).
-    kCmlSOF_MemFlags    = 2
+    kIclSOF_MemFlags    = 2
 };
 
-// Byte offsets within the kCmlSOF_MemFlags page.
-#define kCmlSOF_FlagOff_ClamshellMuted  0
+// Byte offsets within the kIclSOF_MemFlags page.
+#define kIclSOF_FlagOff_ClamshellMuted  0
 
-#define kCmlSOF_BufferFrames    16384
-#define kCmlSOF_BytesPerFrame   4       // S16 stereo (playback)
-#define kCmlSOF_BufferSize      (kCmlSOF_BufferFrames * kCmlSOF_BytesPerFrame)
-// DMIC capture: 4ch S32 @ 48kHz (confirmed by Linux hw_params)
-#define kCmlSOF_CapChannels     4
-#define kCmlSOF_CapBytesPerFrame (kCmlSOF_CapChannels * 4)  // 16
-#define kCmlSOF_CapBufferSize   (kCmlSOF_BufferFrames * kCmlSOF_CapBytesPerFrame)
+#define kIclSOF_BufferFrames    16384
+#define kIclSOF_BytesPerFrame   4       // S16 stereo (playback)
+#define kIclSOF_BufferSize      (kIclSOF_BufferFrames * kIclSOF_BytesPerFrame)
+// Capture format is not measured on the Ice Lake target yet. ES8336 capture
+// on SSP0 is expected to be stereo S32; confirm on the machine before use.
+#define kIclSOF_CapChannels     2
+#define kIclSOF_CapBytesPerFrame (kIclSOF_CapChannels * 4)  // 8
+#define kIclSOF_CapBufferSize   (kIclSOF_BufferFrames * kIclSOF_CapBytesPerFrame)
 
-class CmlSOFAudioUserClient;
+class IclSOFAudioUserClient;
 
-class CmlSOFAudioDevice : public IOService {
-    OSDeclareDefaultStructors(CmlSOFAudioDevice)
-    friend class CmlSOFAudioUserClient;
+class IclSOFAudioDevice : public IOService {
+    OSDeclareDefaultStructors(IclSOFAudioDevice)
+    friend class IclSOFAudioUserClient;
 
 public:
     bool init(OSDictionary *dict = nullptr) override;
@@ -94,12 +94,9 @@ private:
     bool isPlaying;
     bool isCapturing;
     UInt32 activePlaybackHost;  // comp_id of active playback pipeline HOST
-    bool lastJackState;         // true = headphone inserted
-    IOTimerEventSource *jackTimer;
-    void jackPoll(IOTimerEventSource *sender);
 
     // Serialization: all hw-touching paths (setPowerState, UserClient methods,
-    // WillSleep message, jackPoll) run on the same workloop via commandGate.
+    // WillSleep message) run on the same workloop via commandGate.
     // Eliminates races between PM callbacks and user path — the root cause
     // of clamshell-sleep deadlocks.
     IOCommandGate     *commandGate;
@@ -115,8 +112,7 @@ private:
                                              void *messageArg, vm_size_t argSize);
 
     // Gated implementations. Callers must already hold workloop (either via
-    // commandGate->runAction, or by running inside a workloop event source
-    // callback such as jackPoll).
+    // commandGate->runAction, or by running inside a workloop event source).
     IOReturn setPowerStateGated(unsigned long powerStateOrdinal);
     IOReturn startPlaybackGated();
     IOReturn stopPlaybackGated();
@@ -124,13 +120,14 @@ private:
     IOReturn stopCaptureGated();
     void     handleWillSleepGated();
     // Clamshell state change — fires on short clamshell close where the
-    // system never reaches kIOMessageSystemWillSleep. Pauses HDA DMA so the
-    // ring buffer can't loop audibly, and resumes it on open.
+    // system never reaches kIOMessageSystemWillSleep. Sets the flags-page
+    // byte that tells the HAL plugin to zero its mix buffer; it does not
+    // touch DMA or DSP state.
     void     handleClamshellChangeGated(bool closed);
 
-    // Fast mute: codec mute (RT5682) + DMA buffer bzero. Called on the
-    // kIOMessageSystemWillSleep early notification and at shutdownDSP entry,
-    // so the PM sleep window cannot produce "last-frame looping" audio.
+    // Fast mute: DMA buffer bzero. Codec-side mute is not implemented for
+    // ES8336 yet. Called on the kIOMessageSystemWillSleep early notification
+    // and at shutdownDSP entry.
     void     fastMute();
 
     // IOCommandGate::Action static wrappers.
@@ -145,11 +142,10 @@ private:
     // Hardware init (called from start() and setPowerState on wake)
     bool initDSP();
     // Full DSP/HDA teardown. Polls DSP_ADSPCS (50 ms) and HDA GCTL
-    // reset (100 ms) — safe when caller knows hardware is live. Used by
-    // startPlayback/startCapture error-recovery paths.
+    // reset (100 ms) — safe when caller knows hardware is live.
     void shutdownDSPGated();
-    // Sleep-path teardown. NO MMIO polls, NO HDA reset, NO IPC. Only codec
-    // mute + state reset. Avoids the kernel deadlock observed on long
+    // Sleep-path teardown. NO MMIO polls, NO HDA reset, NO IPC. Only buffer
+    // bzero + state reset. Avoids the kernel deadlock observed on long
     // clamshell close: macOS PM can start gating PCI power before
     // setPowerState(0) returns, turning any rd32(hdaBase,...) into an
     // infinite hang on the PCI bus with no panic log. Wake's initDSP()
@@ -165,11 +161,7 @@ private:
     bool i2cWrite16(UInt16 reg, UInt16 val);
     UInt16 i2cRead16(UInt16 reg);
     bool initCodec();
-#ifdef SOFAUDIO_PLATFORM_ICL
     bool initES8336();
-#else
-    bool initRT5682();
-#endif
 
     // Playback shared DMA buffer
     IOBufferMemoryDescriptor *sharedDmaBuf;
@@ -179,16 +171,16 @@ private:
     IOBufferMemoryDescriptor *capDmaBuf;
     IOBufferMemoryDescriptor *capBdlBuf;
 
-    // Coordination flag page shared with the plugin (see kCmlSOF_MemFlags).
+    // Coordination flag page shared with the plugin (see kIclSOF_MemFlags).
     // The plugin maps this read-only-ish page via IOConnectMapMemory64 and
-    // checks flagsBuf[kCmlSOF_FlagOff_ClamshellMuted] on every IO cycle.
+    // checks flagsBuf[kIclSOF_FlagOff_ClamshellMuted] on every IO cycle.
     IOBufferMemoryDescriptor *flagsBuf;
 public:
     IOBufferMemoryDescriptor *getFlagsBuffer() { return flagsBuf; }
 };
 
-class CmlSOFAudioUserClient : public IOUserClient {
-    OSDeclareDefaultStructors(CmlSOFAudioUserClient)
+class IclSOFAudioUserClient : public IOUserClient {
+    OSDeclareDefaultStructors(IclSOFAudioUserClient)
 public:
     bool initWithTask(task_t owningTask, void *securityToken, UInt32 type) override;
     bool start(IOService *provider) override;
@@ -200,16 +192,16 @@ public:
                            IOExternalMethodDispatch *dispatch, OSObject *target,
                            void *reference) override;
 private:
-    CmlSOFAudioDevice *device;
+    IclSOFAudioDevice *device;
     task_t clientTask;
-    static IOReturn sStart(CmlSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static IOReturn sStop(CmlSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static IOReturn sGetPos(CmlSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static IOReturn sUpdateSPIB(CmlSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static IOReturn sStartCap(CmlSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static IOReturn sStopCap(CmlSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static IOReturn sGetCapPos(CmlSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static const IOExternalMethodDispatch sMethods[kCmlSOF_MethodCount];
+    static IOReturn sStart(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sStop(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sGetPos(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sUpdateSPIB(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sStartCap(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sStopCap(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sGetCapPos(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static const IOExternalMethodDispatch sMethods[kIclSOF_MethodCount];
 };
 
 #endif

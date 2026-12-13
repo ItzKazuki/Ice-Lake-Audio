@@ -2,17 +2,16 @@
 
 ## Goal and Status
 
-Assess and, if pursued, create a separate macOS audio-driver port for the
-Infinix INBOOK X2 using the Linux SOF/ALSA implementation as the hardware
-reference. This is not a request to change the current HP Chromebook C1030
-driver's identity or silently broaden its hardware match.
+This document records the hardware evidence and remaining work for the
+Infinix INBOOK X2 port. The project is now Ice Lake only: the former Comet Lake
+(HP Chromebook C1030) target was removed and replaced by `IclSOFAudio`.
 
-**Status: hardware identified; scaffold target added; no functional macOS port
-implemented or validated.** The Linux report is useful evidence that the
-controller and an ES8336 sound card can initialize under Linux. It does not
-establish that the current C1030 kext, firmware, topology, or codec sequences
-work on this laptop. A separate `IclSOFAudio.kext` build target now exists, but
-it only covers PCI/firmware/I2C scaffolding and does not produce audio.
+**Status: hardware identified; scaffold implemented; no functional audio and no
+hardware validation.** The Linux report is useful evidence that the controller
+and an ES8336 sound card can initialize under Linux. It does not establish that
+the macOS kext, firmware, topology, or codec sequences work on this laptop.
+`IclSOFAudio.kext` currently covers PCI/firmware/I2C scaffolding only; playback
+and capture return `kIOReturnUnsupported`.
 
 For the code-level checklist, see the [Ice Lake porting guide](PORTING-ICELAKE.md).
 
@@ -32,8 +31,8 @@ x86_64, and the following system identity:
 | Bound Linux driver | `sof-audio-pci-intel-icl` |
 | I2C controller of interest | Ice Lake-LP I2C #4, PCI `8086:34c5`, at `00:19.0` |
 
-The diagnostic report did not find this project's existing audio controller
-ID, `8086:02c8`.
+The report's audio controller ID is `8086:34c8`; the former Comet Lake project
+matched `8086:02c8`, which does not appear in the report.
 
 ## Linux Audio Evidence
 
@@ -72,22 +71,22 @@ with driver quirks; they do not establish which quirk is correct for a clean,
 unchanged boot. The report also includes repeated HDMI IPC errors after that
 re-registration.
 
-## Difference from This Project
+## Current Driver vs Infinix Report
 
-| Area | Current C1030 driver | Infinix report |
+| Area | Removed Comet Lake C1030 target | Current Ice Lake target / Infinix report |
 |---|---|---|
 | Platform | Intel Comet Lake | Intel Ice Lake-LP |
 | Audio PCI ID | `8086:02c8` | `8086:34c8` |
-| DSP firmware | Embedded `sof-cml.ri` | Linux loads `sof-icl.ri` |
-| Machine topology | Project-defined IPC3 pipelines | `sof-icl-es8336-ssp0.tplg` |
-| Analog codec/path | RT5682 on SSP0; MAX98357A on SSP1 | ES8336 card on SSP0 |
-| Microphone evidence | Project implements four-channel PDM DMIC | NHLT reports zero DMICs; ALSA card has capture |
-| I2C controller | Project expects `8086:02c5` | Report lists I2C #4 as `8086:34c5` |
+| DSP firmware | `sof-cml.ri` | `sof-icl.ri` |
+| Machine topology | Project-defined IPC3 pipelines | `sof-icl-es8336-ssp0.tplg` (not ported yet) |
+| Analog codec/path | RT5682 on SSP0; MAX98357A on SSP1 | ES8336 on SSP0 (not implemented yet) |
+| Microphone evidence | Four-channel PDM DMIC | NHLT reports zero DMICs; ALSA card has capture |
+| I2C controller | `8086:02c5` | `8086:34c5` |
 
 The matching SSP0 label does not mean that codec setup, clocking, firmware,
 topology, register programming, power sequencing, or GPIO polarity match. The
-project's embedded Comet Lake firmware and hand-authored IPC payloads must not
-be assumed compatible with Ice Lake.
+old Comet Lake firmware and hand-authored IPC payloads are not used here and
+must not be assumed compatible with Ice Lake.
 
 ## Recommended Continuation
 
@@ -109,10 +108,9 @@ be assumed compatible with Ice Lake.
    supported IOKit PCI matching and BAR layout for this device, interrupt and
    DMA requirements, and whether macOS can safely own the DSP. A Linux driver
    working does not answer these platform questions.
-5. **Keep the port isolated.** Prefer a separate Ice Lake device personality,
-   firmware/topology assets, and codec implementation or a separate project
-   target. Do not broaden the C1030 PCI match or reuse CML-only data until the
-   hardware-specific path has been proven.
+5. **Keep the target Ice Lake-specific.** Do not reintroduce Comet Lake PCI,
+   firmware, codec, GPIO, or capture data. The ES8336 path must be proven on
+   the hardware before its register sequences are treated as final.
 6. **Validate in stages.** First prove safe PCI/DSP discovery and firmware
    boot; next prove a minimal SSP0 playback stream; then add capture, jack
    detection, HDMI (if in scope), and power management. Keep failure recovery

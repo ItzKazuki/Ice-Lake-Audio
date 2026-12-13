@@ -1,14 +1,14 @@
-/* CmlSOFAudioPlugin.c — CoreAudio AudioServerPlugIn (HAL) for CmlSOFAudio.
+/* IclSOFAudioPlugin.c — CoreAudio AudioServerPlugIn (HAL) for IclSOFAudio.
  *
- * Part of the CmlSOFAudio project — https://github.com/DexterSLamb/CmlSOFAudio
+ * Part of the IclSOFAudio project — https://github.com/DexterSLamb/IclSOFAudio
  * Project code: BSD-3-Clause (see LICENSE). This file is derived from Apple's
  * "NullAudio" AudioServerPlugIn sample and remains under Apple's sample-code
  * license, reproduced verbatim below. See NOTICE for attributions.
  */
 /*
 
-     File: CmlSOFAudioPlugin.c 
- Abstract:  Part of CmlSOF Driver Example  
+     File: IclSOFAudioPlugin.c
+ Abstract:  Part of IclSOF Driver Example
   Version: 1.0.1 
   
  Disclaimer: IMPORTANT:  This Apple software is supplied to you by Apple 
@@ -53,7 +53,7 @@
   
 */
 /*==================================================================================================
-	CmlSOFAudioPlugin.c
+	IclSOFAudioPlugin.c
 ==================================================================================================*/
 
 //==================================================================================================
@@ -119,10 +119,10 @@
 
 //==================================================================================================
 #pragma mark -
-#pragma mark CmlSOF State
+#pragma mark IclSOF State
 //==================================================================================================
 
-//	The purpose of the CmlSOF is to provide the barest of bare bones implementations to
+//	The purpose of the IclSOF is to provide the barest of bare bones implementations to
 //	illustrate the minimal set of things a driver has to do. As such, the driver has the following
 //	qualities:
 //	- a box
@@ -171,17 +171,17 @@ enum
 //	multiple devices were supported, this state would need to be encapsulated in one or more structs
 //	so that each object's state can be tracked individually.
 //	Note also that we share a single mutex across all objects to be thread safe for the same reason.
-#define							kPlugIn_BundleID				"com.hackintosh.CmlSOFAudioPlugin"
+#define							kPlugIn_BundleID				"com.hackintosh.IclSOFAudioPlugin"
 static pthread_mutex_t			gPlugIn_StateMutex				= PTHREAD_MUTEX_INITIALIZER;
 static UInt32					gPlugIn_RefCount				= 0;
 static AudioServerPlugInHostRef	gPlugIn_Host					= NULL;
 
-#define							kBox_UID						"CmlSOFBox_UID"
+#define							kBox_UID						"IclSOFBox_UID"
 static CFStringRef				gBox_Name						= NULL;
 static Boolean					gBox_Acquired					= true;
 
-#define							kDevice_UID						"CmlSOFDevice_UID"
-#define							kDevice_ModelUID				"CmlSOFDevice_ModelUID"
+#define							kDevice_UID						"IclSOFDevice_UID"
+#define							kDevice_ModelUID				"IclSOFDevice_ModelUID"
 static pthread_mutex_t			gDevice_IOMutex					= PTHREAD_MUTEX_INITIALIZER;
 static Float64					gDevice_SampleRate				= 48000.0;
 static UInt64					gDevice_IOIsRunning				= 0;
@@ -199,20 +199,20 @@ static bool						gStream_Output_IsActive			= true;
 static io_connect_t				gKextConnection					= 0;
 static void*					gSharedBuffer					= NULL;
 static mach_vm_size_t			gSharedBufferSize				= 0;
-#define kCmlSOF_StartPlayback	0
-#define kCmlSOF_StopPlayback	1
-#define kCmlSOF_GetPosition		2
-#define kCmlSOF_UpdateSPIB		3
-#define kCmlSOF_StartCapture	4
-#define kCmlSOF_StopCapture		5
-#define kCmlSOF_GetCapPosition	6
-#define kCmlSOF_MemPlayback		0
-#define kCmlSOF_MemCapture		1
-#define kCmlSOF_MemFlags		2       // coordination flags page
-#define kCmlSOF_FlagOff_ClamshellMuted	0   // byte offset inside flags page
-#define kCmlSOF_BufferFrames	16384
-#define kCmlSOF_BytesPerFrame	4
-#define kCmlSOF_BufferSize		(kCmlSOF_BufferFrames * kCmlSOF_BytesPerFrame)
+#define kIclSOF_StartPlayback	0
+#define kIclSOF_StopPlayback	1
+#define kIclSOF_GetPosition		2
+#define kIclSOF_UpdateSPIB		3
+#define kIclSOF_StartCapture	4
+#define kIclSOF_StopCapture		5
+#define kIclSOF_GetCapPosition	6
+#define kIclSOF_MemPlayback		0
+#define kIclSOF_MemCapture		1
+#define kIclSOF_MemFlags		2       // coordination flags page
+#define kIclSOF_FlagOff_ClamshellMuted	0   // byte offset inside flags page
+#define kIclSOF_BufferFrames	16384
+#define kIclSOF_BytesPerFrame	4
+#define kIclSOF_BufferSize		(kIclSOF_BufferFrames * kIclSOF_BytesPerFrame)
 static void*					gCaptureBuffer					= NULL;
 static mach_vm_size_t			gCaptureBufferSize				= 0;
 // one-byte coordination flag read from shared kext page. Lets the
@@ -246,95 +246,95 @@ static UInt32					gDataSource_Output_Master_Value	= 0;
 #pragma mark Prototypes
 
 //	Entry points for the COM methods
-void*				CmlSOFAudio_Create(CFAllocatorRef inAllocator, CFUUIDRef inRequestedTypeUUID);
-static HRESULT		CmlSOF_QueryInterface(void* inDriver, REFIID inUUID, LPVOID* outInterface);
-static ULONG		CmlSOF_AddRef(void* inDriver);
-static ULONG		CmlSOF_Release(void* inDriver);
-static OSStatus		CmlSOF_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerPlugInHostRef inHost);
-static OSStatus		CmlSOFAudio_CreateDevice(AudioServerPlugInDriverRef inDriver, CFDictionaryRef inDescription, const AudioServerPlugInClientInfo* inClientInfo, AudioObjectID* outDeviceObjectID);
-static OSStatus		CmlSOF_DestroyDevice(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID);
-static OSStatus		CmlSOF_AddDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo);
-static OSStatus		CmlSOF_RemoveDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo);
-static OSStatus		CmlSOF_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo);
-static OSStatus		CmlSOF_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo);
-static Boolean		CmlSOF_HasProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
-static OSStatus		CmlSOF_IsPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
-static OSStatus		CmlSOF_GetPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
-static OSStatus		CmlSOF_GetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
-static OSStatus		CmlSOF_SetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData);
-static OSStatus		CmlSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID);
-static OSStatus		CmlSOF_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID);
-static OSStatus		CmlSOF_GetZeroTimeStamp(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, Float64* outSampleTime, UInt64* outHostTime, UInt64* outSeed);
-static OSStatus		CmlSOF_WillDoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, Boolean* outWillDo, Boolean* outWillDoInPlace);
-static OSStatus		CmlSOF_BeginIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo);
-static OSStatus		CmlSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, AudioObjectID inStreamObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo, void* ioMainBuffer, void* ioSecondaryBuffer);
-static OSStatus		CmlSOF_EndIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo);
+void*				IclSOFAudio_Create(CFAllocatorRef inAllocator, CFUUIDRef inRequestedTypeUUID);
+static HRESULT		IclSOF_QueryInterface(void* inDriver, REFIID inUUID, LPVOID* outInterface);
+static ULONG		IclSOF_AddRef(void* inDriver);
+static ULONG		IclSOF_Release(void* inDriver);
+static OSStatus		IclSOF_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerPlugInHostRef inHost);
+static OSStatus		IclSOFAudio_CreateDevice(AudioServerPlugInDriverRef inDriver, CFDictionaryRef inDescription, const AudioServerPlugInClientInfo* inClientInfo, AudioObjectID* outDeviceObjectID);
+static OSStatus		IclSOF_DestroyDevice(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID);
+static OSStatus		IclSOF_AddDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo);
+static OSStatus		IclSOF_RemoveDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo);
+static OSStatus		IclSOF_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo);
+static OSStatus		IclSOF_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo);
+static Boolean		IclSOF_HasProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
+static OSStatus		IclSOF_IsPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
+static OSStatus		IclSOF_GetPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
+static OSStatus		IclSOF_GetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
+static OSStatus		IclSOF_SetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData);
+static OSStatus		IclSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID);
+static OSStatus		IclSOF_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID);
+static OSStatus		IclSOF_GetZeroTimeStamp(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, Float64* outSampleTime, UInt64* outHostTime, UInt64* outSeed);
+static OSStatus		IclSOF_WillDoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, Boolean* outWillDo, Boolean* outWillDoInPlace);
+static OSStatus		IclSOF_BeginIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo);
+static OSStatus		IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, AudioObjectID inStreamObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo, void* ioMainBuffer, void* ioSecondaryBuffer);
+static OSStatus		IclSOF_EndIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo);
 
 //	Implementation
-static Boolean		CmlSOF_HasPlugInProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
-static OSStatus		CmlSOF_IsPlugInPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
-static OSStatus		CmlSOF_GetPlugInPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
-static OSStatus		CmlSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
-static OSStatus		CmlSOF_SetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
+static Boolean		IclSOF_HasPlugInProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
+static OSStatus		IclSOF_IsPlugInPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
+static OSStatus		IclSOF_GetPlugInPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
+static OSStatus		IclSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
+static OSStatus		IclSOF_SetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
 
-static Boolean		CmlSOF_HasBoxProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
-static OSStatus		CmlSOF_IsBoxPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
-static OSStatus		CmlSOF_GetBoxPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
-static OSStatus		CmlSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
-static OSStatus		CmlSOF_SetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
+static Boolean		IclSOF_HasBoxProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
+static OSStatus		IclSOF_IsBoxPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
+static OSStatus		IclSOF_GetBoxPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
+static OSStatus		IclSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
+static OSStatus		IclSOF_SetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
 
-static Boolean		CmlSOF_HasDeviceProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
-static OSStatus		CmlSOF_IsDevicePropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
-static OSStatus		CmlSOF_GetDevicePropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
-static OSStatus		CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
-static OSStatus		CmlSOF_SetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
+static Boolean		IclSOF_HasDeviceProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
+static OSStatus		IclSOF_IsDevicePropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
+static OSStatus		IclSOF_GetDevicePropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
+static OSStatus		IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
+static OSStatus		IclSOF_SetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
 
-static Boolean		CmlSOF_HasStreamProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
-static OSStatus		CmlSOF_IsStreamPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
-static OSStatus		CmlSOF_GetStreamPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
-static OSStatus		CmlSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
-static OSStatus		CmlSOF_SetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
+static Boolean		IclSOF_HasStreamProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
+static OSStatus		IclSOF_IsStreamPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
+static OSStatus		IclSOF_GetStreamPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
+static OSStatus		IclSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
+static OSStatus		IclSOF_SetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
 
-static Boolean		CmlSOF_HasControlProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
-static OSStatus		CmlSOF_IsControlPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
-static OSStatus		CmlSOF_GetControlPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
-static OSStatus		CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
-static OSStatus		CmlSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
+static Boolean		IclSOF_HasControlProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
+static OSStatus		IclSOF_IsControlPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
+static OSStatus		IclSOF_GetControlPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
+static OSStatus		IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
+static OSStatus		IclSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
 
 #pragma mark The Interface
 
 static AudioServerPlugInDriverInterface	gAudioServerPlugInDriverInterface =
 {
 	NULL,
-	CmlSOF_QueryInterface,
-	CmlSOF_AddRef,
-	CmlSOF_Release,
-	CmlSOF_Initialize,
-	CmlSOFAudio_CreateDevice,
-	CmlSOF_DestroyDevice,
-	CmlSOF_AddDeviceClient,
-	CmlSOF_RemoveDeviceClient,
-	CmlSOF_PerformDeviceConfigurationChange,
-	CmlSOF_AbortDeviceConfigurationChange,
-	CmlSOF_HasProperty,
-	CmlSOF_IsPropertySettable,
-	CmlSOF_GetPropertyDataSize,
-	CmlSOF_GetPropertyData,
-	CmlSOF_SetPropertyData,
-	CmlSOF_StartIO,
-	CmlSOF_StopIO,
-	CmlSOF_GetZeroTimeStamp,
-	CmlSOF_WillDoIOOperation,
-	CmlSOF_BeginIOOperation,
-	CmlSOF_DoIOOperation,
-	CmlSOF_EndIOOperation
+	IclSOF_QueryInterface,
+	IclSOF_AddRef,
+	IclSOF_Release,
+	IclSOF_Initialize,
+	IclSOFAudio_CreateDevice,
+	IclSOF_DestroyDevice,
+	IclSOF_AddDeviceClient,
+	IclSOF_RemoveDeviceClient,
+	IclSOF_PerformDeviceConfigurationChange,
+	IclSOF_AbortDeviceConfigurationChange,
+	IclSOF_HasProperty,
+	IclSOF_IsPropertySettable,
+	IclSOF_GetPropertyDataSize,
+	IclSOF_GetPropertyData,
+	IclSOF_SetPropertyData,
+	IclSOF_StartIO,
+	IclSOF_StopIO,
+	IclSOF_GetZeroTimeStamp,
+	IclSOF_WillDoIOOperation,
+	IclSOF_BeginIOOperation,
+	IclSOF_DoIOOperation,
+	IclSOF_EndIOOperation
 };
 static AudioServerPlugInDriverInterface*	gAudioServerPlugInDriverInterfacePtr	= &gAudioServerPlugInDriverInterface;
 static AudioServerPlugInDriverRef			gAudioServerPlugInDriverRef				= &gAudioServerPlugInDriverInterfacePtr;
 
 #pragma mark Factory
 
-void*	CmlSOFAudio_Create(CFAllocatorRef inAllocator, CFUUIDRef inRequestedTypeUUID)
+void*	IclSOFAudio_Create(CFAllocatorRef inAllocator, CFUUIDRef inRequestedTypeUUID)
 {
 	//	This is the CFPlugIn factory function. Its job is to create the implementation for the given
 	//	type provided that the type is supported. Because this driver is simple and all its
@@ -356,7 +356,7 @@ void*	CmlSOFAudio_Create(CFAllocatorRef inAllocator, CFUUIDRef inRequestedTypeUU
 
 #pragma mark Inheritence
 
-static HRESULT	CmlSOF_QueryInterface(void* inDriver, REFIID inUUID, LPVOID* outInterface)
+static HRESULT	IclSOF_QueryInterface(void* inDriver, REFIID inUUID, LPVOID* outInterface)
 {
 	//	This function is called by the HAL to get the interface to talk to the plug-in through.
 	//	AudioServerPlugIns are required to support the IUnknown interface and the
@@ -369,12 +369,12 @@ static HRESULT	CmlSOF_QueryInterface(void* inDriver, REFIID inUUID, LPVOID* outI
 	CFUUIDRef theRequestedUUID = NULL;
 	
 	//	validate the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_QueryInterface: bad driver reference");
-	FailWithAction(outInterface == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_QueryInterface: no place to store the returned interface");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_QueryInterface: bad driver reference");
+	FailWithAction(outInterface == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_QueryInterface: no place to store the returned interface");
 
 	//	make a CFUUIDRef from inUUID
 	theRequestedUUID = CFUUIDCreateFromUUIDBytes(NULL, inUUID);
-	FailWithAction(theRequestedUUID == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_QueryInterface: failed to create the CFUUIDRef");
+	FailWithAction(theRequestedUUID == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_QueryInterface: failed to create the CFUUIDRef");
 
 	//	AudioServerPlugIns only support two interfaces, IUnknown (which has to be supported by all
 	//	CFPlugIns and AudioServerPlugInDriverInterface (which is the actual interface the HAL will
@@ -398,7 +398,7 @@ Done:
 	return theAnswer;
 }
 
-static ULONG	CmlSOF_AddRef(void* inDriver)
+static ULONG	IclSOF_AddRef(void* inDriver)
 {
 	//	This call returns the resulting reference count after the increment.
 	
@@ -406,7 +406,7 @@ static ULONG	CmlSOF_AddRef(void* inDriver)
 	ULONG theAnswer = 0;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "CmlSOF_AddRef: bad driver reference");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_AddRef: bad driver reference");
 
 	//	decrement the refcount
 	pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -421,7 +421,7 @@ Done:
 	return theAnswer;
 }
 
-static ULONG	CmlSOF_Release(void* inDriver)
+static ULONG	IclSOF_Release(void* inDriver)
 {
 	//	This call returns the resulting reference count after the decrement.
 
@@ -429,7 +429,7 @@ static ULONG	CmlSOF_Release(void* inDriver)
 	ULONG theAnswer = 0;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "CmlSOF_Release: bad driver reference");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_Release: bad driver reference");
 
 	//	increment the refcount
 	pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -449,7 +449,7 @@ Done:
 
 #pragma mark Basic Operations
 
-static OSStatus	CmlSOF_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerPlugInHostRef inHost)
+static OSStatus	IclSOF_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerPlugInHostRef inHost)
 {
 	//	The job of this method is, as the name implies, to get the driver initialized. One specific
 	//	thing that needs to be done is to store the AudioServerPlugInHostRef so that it can be used
@@ -462,7 +462,7 @@ static OSStatus	CmlSOF_Initialize(AudioServerPlugInDriverRef inDriver, AudioServ
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_Initialize: bad driver reference");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_Initialize: bad driver reference");
 	
 	//	store the AudioServerPlugInHostRef
 	gPlugIn_Host = inHost;
@@ -500,7 +500,7 @@ static OSStatus	CmlSOF_Initialize(AudioServerPlugInDriverRef inDriver, AudioServ
 	//	set the box name directly as a last resort
 	if(gBox_Name == NULL)
 	{
-		gBox_Name = CFSTR("CmlSOFAudio");
+		gBox_Name = CFSTR("IclSOFAudio");
 	}
 	
 	//	calculate the host ticks per frame
@@ -514,7 +514,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOFAudio_CreateDevice(AudioServerPlugInDriverRef inDriver, CFDictionaryRef inDescription, const AudioServerPlugInClientInfo* inClientInfo, AudioObjectID* outDeviceObjectID)
+static OSStatus	IclSOFAudio_CreateDevice(AudioServerPlugInDriverRef inDriver, CFDictionaryRef inDescription, const AudioServerPlugInClientInfo* inClientInfo, AudioObjectID* outDeviceObjectID)
 {
 	//	This method is used to tell a driver that implements the Transport Manager semantics to
 	//	create an AudioEndpointDevice from a set of AudioEndpoints. Since this driver is not a
@@ -527,13 +527,13 @@ static OSStatus	CmlSOFAudio_CreateDevice(AudioServerPlugInDriverRef inDriver, CF
 	OSStatus theAnswer = kAudioHardwareUnsupportedOperationError;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOFAudio_CreateDevice: bad driver reference");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOFAudio_CreateDevice: bad driver reference");
 
 Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_DestroyDevice(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID)
+static OSStatus	IclSOF_DestroyDevice(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID)
 {
 	//	This method is used to tell a driver that implements the Transport Manager semantics to
 	//	destroy an AudioEndpointDevice. Since this driver is not a Transport Manager, we just check
@@ -545,13 +545,13 @@ static OSStatus	CmlSOF_DestroyDevice(AudioServerPlugInDriverRef inDriver, AudioO
 	OSStatus theAnswer = kAudioHardwareUnsupportedOperationError;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_DestroyDevice: bad driver reference");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_DestroyDevice: bad driver reference");
 
 Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_AddDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo)
+static OSStatus	IclSOF_AddDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo)
 {
 	//	This method is used to inform the driver about a new client that is using the given device.
 	//	This allows the device to act differently depending on who the client is. This driver does
@@ -564,14 +564,14 @@ static OSStatus	CmlSOF_AddDeviceClient(AudioServerPlugInDriverRef inDriver, Audi
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_AddDeviceClient: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_AddDeviceClient: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_AddDeviceClient: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_AddDeviceClient: bad device ID");
 
 Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_RemoveDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo)
+static OSStatus	IclSOF_RemoveDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo)
 {
 	//	This method is used to inform the driver about a client that is no longer using the given
 	//	device. This driver does not track clients, so we just check the arguments and return
@@ -583,14 +583,14 @@ static OSStatus	CmlSOF_RemoveDeviceClient(AudioServerPlugInDriverRef inDriver, A
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_RemoveDeviceClient: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_RemoveDeviceClient: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_RemoveDeviceClient: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_RemoveDeviceClient: bad device ID");
 
 Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo)
+static OSStatus	IclSOF_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo)
 {
 	//	This method is called to tell the device that it can perform the configuation change that it
 	//	had requested via a call to the host method, RequestDeviceConfigurationChange(). The
@@ -612,9 +612,9 @@ static OSStatus	CmlSOF_PerformDeviceConfigurationChange(AudioServerPlugInDriverR
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_PerformDeviceConfigurationChange: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_PerformDeviceConfigurationChange: bad device ID");
-	FailWithAction(inChangeAction != 48000, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_PerformDeviceConfigurationChange: bad sample rate");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_PerformDeviceConfigurationChange: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_PerformDeviceConfigurationChange: bad device ID");
+	FailWithAction(inChangeAction != 48000, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_PerformDeviceConfigurationChange: bad sample rate");
 	
 	//	lock the state mutex
 	pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -636,7 +636,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo)
+static OSStatus	IclSOF_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo)
 {
 	//	This method is called to tell the driver that a request for a config change has been denied.
 	//	This provides the driver an opportunity to clean up any state associated with the request.
@@ -649,8 +649,8 @@ static OSStatus	CmlSOF_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_PerformDeviceConfigurationChange: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_PerformDeviceConfigurationChange: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_PerformDeviceConfigurationChange: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_PerformDeviceConfigurationChange: bad device ID");
 
 Done:
 	return theAnswer;
@@ -658,7 +658,7 @@ Done:
 
 #pragma mark Property Operations
 
-static Boolean	CmlSOF_HasProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
+static Boolean	IclSOF_HasProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
 {
 	//	This method returns whether or not the given object has the given property.
 	
@@ -666,29 +666,29 @@ static Boolean	CmlSOF_HasProperty(AudioServerPlugInDriverRef inDriver, AudioObje
 	Boolean theAnswer = false;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "CmlSOF_HasProperty: bad driver reference");
-	FailIf(inAddress == NULL, Done, "CmlSOF_HasProperty: no address");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_HasProperty: bad driver reference");
+	FailIf(inAddress == NULL, Done, "IclSOF_HasProperty: no address");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetPropertyData() method.
+	//	property in the IclSOF_GetPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_PlugIn:
-			theAnswer = CmlSOF_HasPlugInProperty(inDriver, inObjectID, inClientProcessID, inAddress);
+			theAnswer = IclSOF_HasPlugInProperty(inDriver, inObjectID, inClientProcessID, inAddress);
 			break;
 		
 		case kObjectID_Box:
-			theAnswer = CmlSOF_HasBoxProperty(inDriver, inObjectID, inClientProcessID, inAddress);
+			theAnswer = IclSOF_HasBoxProperty(inDriver, inObjectID, inClientProcessID, inAddress);
 			break;
 		
 		case kObjectID_Device:
-			theAnswer = CmlSOF_HasDeviceProperty(inDriver, inObjectID, inClientProcessID, inAddress);
+			theAnswer = IclSOF_HasDeviceProperty(inDriver, inObjectID, inClientProcessID, inAddress);
 			break;
 		
 		case kObjectID_Stream_Input:
 		case kObjectID_Stream_Output:
-			theAnswer = CmlSOF_HasStreamProperty(inDriver, inObjectID, inClientProcessID, inAddress);
+			theAnswer = IclSOF_HasStreamProperty(inDriver, inObjectID, inClientProcessID, inAddress);
 			break;
 		
 		case kObjectID_Volume_Input_Master:
@@ -697,7 +697,7 @@ static Boolean	CmlSOF_HasProperty(AudioServerPlugInDriverRef inDriver, AudioObje
 		case kObjectID_Mute_Output_Master:
 		case kObjectID_DataSource_Input_Master:
 		case kObjectID_DataSource_Output_Master:
-			theAnswer = CmlSOF_HasControlProperty(inDriver, inObjectID, inClientProcessID, inAddress);
+			theAnswer = IclSOF_HasControlProperty(inDriver, inObjectID, inClientProcessID, inAddress);
 			break;
 	};
 
@@ -705,7 +705,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_IsPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
+static OSStatus	IclSOF_IsPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
 {
 	//	This method returns whether or not the given property on the object can have its value
 	//	changed.
@@ -714,30 +714,30 @@ static OSStatus	CmlSOF_IsPropertySettable(AudioServerPlugInDriverRef inDriver, A
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_IsPropertySettable: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_IsPropertySettable: no address");
-	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_IsPropertySettable: no place to put the return value");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsPropertySettable: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsPropertySettable: no address");
+	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsPropertySettable: no place to put the return value");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetPropertyData() method.
+	//	property in the IclSOF_GetPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_PlugIn:
-			theAnswer = CmlSOF_IsPlugInPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
+			theAnswer = IclSOF_IsPlugInPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
 			break;
 		
 		case kObjectID_Box:
-			theAnswer = CmlSOF_IsBoxPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
+			theAnswer = IclSOF_IsBoxPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
 			break;
 		
 		case kObjectID_Device:
-			theAnswer = CmlSOF_IsDevicePropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
+			theAnswer = IclSOF_IsDevicePropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
 			break;
 		
 		case kObjectID_Stream_Input:
 		case kObjectID_Stream_Output:
-			theAnswer = CmlSOF_IsStreamPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
+			theAnswer = IclSOF_IsStreamPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
 			break;
 		
 		case kObjectID_Volume_Input_Master:
@@ -746,7 +746,7 @@ static OSStatus	CmlSOF_IsPropertySettable(AudioServerPlugInDriverRef inDriver, A
 		case kObjectID_Mute_Output_Master:
 		case kObjectID_DataSource_Input_Master:
 		case kObjectID_DataSource_Output_Master:
-			theAnswer = CmlSOF_IsControlPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
+			theAnswer = IclSOF_IsControlPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
 			break;
 				
 		default:
@@ -758,7 +758,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_GetPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
+static OSStatus	IclSOF_GetPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
 {
 	//	This method returns the byte size of the property's data.
 	
@@ -766,30 +766,30 @@ static OSStatus	CmlSOF_GetPropertyDataSize(AudioServerPlugInDriverRef inDriver, 
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetPropertyDataSize: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetPropertyDataSize: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetPropertyDataSize: no place to put the return value");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetPropertyDataSize: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPropertyDataSize: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPropertyDataSize: no place to put the return value");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetPropertyData() method.
+	//	property in the IclSOF_GetPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_PlugIn:
-			theAnswer = CmlSOF_GetPlugInPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
+			theAnswer = IclSOF_GetPlugInPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
 			break;
 		
 		case kObjectID_Box:
-			theAnswer = CmlSOF_GetBoxPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
+			theAnswer = IclSOF_GetBoxPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
 			break;
 		
 		case kObjectID_Device:
-			theAnswer = CmlSOF_GetDevicePropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
+			theAnswer = IclSOF_GetDevicePropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
 			break;
 		
 		case kObjectID_Stream_Input:
 		case kObjectID_Stream_Output:
-			theAnswer = CmlSOF_GetStreamPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
+			theAnswer = IclSOF_GetStreamPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
 			break;
 		
 		case kObjectID_Volume_Input_Master:
@@ -798,7 +798,7 @@ static OSStatus	CmlSOF_GetPropertyDataSize(AudioServerPlugInDriverRef inDriver, 
 		case kObjectID_Mute_Output_Master:
 		case kObjectID_DataSource_Input_Master:
 		case kObjectID_DataSource_Output_Master:
-			theAnswer = CmlSOF_GetControlPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
+			theAnswer = IclSOF_GetControlPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
 			break;
 				
 		default:
@@ -810,16 +810,16 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_GetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
+static OSStatus	IclSOF_GetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
 {
 	//	declare the local variables
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetPropertyData: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetPropertyData: no place to put the return value size");
-	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetPropertyData: no place to put the return value");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPropertyData: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPropertyData: no place to put the return value size");
+	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPropertyData: no place to put the return value");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required.
@@ -829,20 +829,20 @@ static OSStatus	CmlSOF_GetPropertyData(AudioServerPlugInDriverRef inDriver, Audi
 	switch(inObjectID)
 	{
 		case kObjectID_PlugIn:
-			theAnswer = CmlSOF_GetPlugInPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
+			theAnswer = IclSOF_GetPlugInPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
 			break;
 		
 		case kObjectID_Box:
-			theAnswer = CmlSOF_GetBoxPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
+			theAnswer = IclSOF_GetBoxPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
 			break;
 		
 		case kObjectID_Device:
-			theAnswer = CmlSOF_GetDevicePropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
+			theAnswer = IclSOF_GetDevicePropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
 			break;
 		
 		case kObjectID_Stream_Input:
 		case kObjectID_Stream_Output:
-			theAnswer = CmlSOF_GetStreamPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
+			theAnswer = IclSOF_GetStreamPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
 			break;
 		
 		case kObjectID_Volume_Input_Master:
@@ -851,7 +851,7 @@ static OSStatus	CmlSOF_GetPropertyData(AudioServerPlugInDriverRef inDriver, Audi
 		case kObjectID_Mute_Output_Master:
 		case kObjectID_DataSource_Input_Master:
 		case kObjectID_DataSource_Output_Master:
-			theAnswer = CmlSOF_GetControlPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
+			theAnswer = IclSOF_GetControlPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
 			break;
 				
 		default:
@@ -863,7 +863,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_SetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData)
+static OSStatus	IclSOF_SetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData)
 {
 	//	declare the local variables
 	OSStatus theAnswer = 0;
@@ -871,29 +871,29 @@ static OSStatus	CmlSOF_SetPropertyData(AudioServerPlugInDriverRef inDriver, Audi
 	AudioObjectPropertyAddress theChangedAddresses[2];
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_SetPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetPropertyData: no address");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetPropertyData: no address");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetPropertyData() method.
+	//	property in the IclSOF_GetPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_PlugIn:
-			theAnswer = CmlSOF_SetPlugInPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
+			theAnswer = IclSOF_SetPlugInPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
 			break;
 		
 		case kObjectID_Box:
-			theAnswer = CmlSOF_SetBoxPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
+			theAnswer = IclSOF_SetBoxPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
 			break;
 		
 		case kObjectID_Device:
-			theAnswer = CmlSOF_SetDevicePropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
+			theAnswer = IclSOF_SetDevicePropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
 			break;
 		
 		case kObjectID_Stream_Input:
 		case kObjectID_Stream_Output:
-			theAnswer = CmlSOF_SetStreamPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
+			theAnswer = IclSOF_SetStreamPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
 			break;
 		
 		case kObjectID_Volume_Input_Master:
@@ -902,7 +902,7 @@ static OSStatus	CmlSOF_SetPropertyData(AudioServerPlugInDriverRef inDriver, Audi
 		case kObjectID_Mute_Output_Master:
 		case kObjectID_DataSource_Input_Master:
 		case kObjectID_DataSource_Output_Master:
-			theAnswer = CmlSOF_SetControlPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
+			theAnswer = IclSOF_SetControlPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
 			break;
 				
 		default:
@@ -922,7 +922,7 @@ Done:
 
 #pragma mark PlugIn Property Operations
 
-static Boolean	CmlSOF_HasPlugInProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
+static Boolean	IclSOF_HasPlugInProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
 {
 	//	This method returns whether or not the plug-in object has the given property.
 	
@@ -932,14 +932,14 @@ static Boolean	CmlSOF_HasPlugInProperty(AudioServerPlugInDriverRef inDriver, Aud
 	Boolean theAnswer = false;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "CmlSOF_HasPlugInProperty: bad driver reference");
-	FailIf(inAddress == NULL, Done, "CmlSOF_HasPlugInProperty: no address");
-	FailIf(inObjectID != kObjectID_PlugIn, Done, "CmlSOF_HasPlugInProperty: not the plug-in object");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_HasPlugInProperty: bad driver reference");
+	FailIf(inAddress == NULL, Done, "IclSOF_HasPlugInProperty: no address");
+	FailIf(inObjectID != kObjectID_PlugIn, Done, "IclSOF_HasPlugInProperty: not the plug-in object");
 	
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetPlugInPropertyData() method.
+	//	property in the IclSOF_GetPlugInPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -960,7 +960,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_IsPlugInPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
+static OSStatus	IclSOF_IsPlugInPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
 {
 	//	This method returns whether or not the given property on the plug-in object can have its
 	//	value changed.
@@ -971,14 +971,14 @@ static OSStatus	CmlSOF_IsPlugInPropertySettable(AudioServerPlugInDriverRef inDri
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_IsPlugInPropertySettable: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_IsPlugInPropertySettable: no address");
-	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_IsPlugInPropertySettable: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_IsPlugInPropertySettable: not the plug-in object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsPlugInPropertySettable: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsPlugInPropertySettable: no address");
+	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsPlugInPropertySettable: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsPlugInPropertySettable: not the plug-in object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetPlugInPropertyData() method.
+	//	property in the IclSOF_GetPlugInPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -1003,7 +1003,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_GetPlugInPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
+static OSStatus	IclSOF_GetPlugInPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
 {
 	//	This method returns the byte size of the property's data.
 	
@@ -1013,14 +1013,14 @@ static OSStatus	CmlSOF_GetPlugInPropertyDataSize(AudioServerPlugInDriverRef inDr
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetPlugInPropertyDataSize: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetPlugInPropertyDataSize: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetPlugInPropertyDataSize: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetPlugInPropertyDataSize: not the plug-in object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetPlugInPropertyDataSize: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPlugInPropertyDataSize: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPlugInPropertyDataSize: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetPlugInPropertyDataSize: not the plug-in object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetPlugInPropertyData() method.
+	//	property in the IclSOF_GetPlugInPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -1086,7 +1086,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
+static OSStatus	IclSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
 {
 	#pragma unused(inClientProcessID)
 	
@@ -1095,11 +1095,11 @@ static OSStatus	CmlSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver
 	UInt32 theNumberItemsToFetch;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetPlugInPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetPlugInPropertyData: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetPlugInPropertyData: no place to put the return value size");
-	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetPlugInPropertyData: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetPlugInPropertyData: not the plug-in object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetPlugInPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPlugInPropertyData: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPlugInPropertyData: no place to put the return value size");
+	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPlugInPropertyData: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetPlugInPropertyData: not the plug-in object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required.
@@ -1110,29 +1110,29 @@ static OSStatus	CmlSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver
 	{
 		case kAudioObjectPropertyBaseClass:
 			//	The base class for kAudioPlugInClassID is kAudioObjectClassID
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the plug-in");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the plug-in");
 			*((AudioClassID*)outData) = kAudioObjectClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyClass:
 			//	The class is always kAudioPlugInClassID for regular drivers
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the plug-in");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the plug-in");
 			*((AudioClassID*)outData) = kAudioPlugInClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyOwner:
 			//	The plug-in doesn't have an owning object
-			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the plug-in");
+			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the plug-in");
 			*((AudioObjectID*)outData) = kAudioObjectUnknown;
 			*outDataSize = sizeof(AudioObjectID);
 			break;
 			
 		case kAudioObjectPropertyManufacturer:
 			//	This is the human readable name of the maker of the plug-in.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the plug-in");
-			*((CFStringRef*)outData) = CFSTR("CmlSOFAudio");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the plug-in");
+			*((CFStringRef*)outData) = CFSTR("IclSOFAudio");
 			*outDataSize = sizeof(CFStringRef);
 			break;
 			
@@ -1191,9 +1191,9 @@ static OSStatus	CmlSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver
 			//	just the one box. Note that it is not an error if the string in the
 			//	qualifier doesn't match any devices. In such case, kAudioObjectUnknown is
 			//	the object ID to return.
-			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetPlugInPropertyData: not enough space for the return value of kAudioPlugInPropertyTranslateUIDToBox");
-			FailWithAction(inQualifierDataSize == sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetPlugInPropertyData: the qualifier is the wrong size for kAudioPlugInPropertyTranslateUIDToBox");
-			FailWithAction(inQualifierData == NULL, theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetPlugInPropertyData: no qualifier for kAudioPlugInPropertyTranslateUIDToBox");
+			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: not enough space for the return value of kAudioPlugInPropertyTranslateUIDToBox");
+			FailWithAction(inQualifierDataSize == sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: the qualifier is the wrong size for kAudioPlugInPropertyTranslateUIDToBox");
+			FailWithAction(inQualifierData == NULL, theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: no qualifier for kAudioPlugInPropertyTranslateUIDToBox");
 			if(CFStringCompare(*((CFStringRef*)inQualifierData), CFSTR(kBox_UID), 0) == kCFCompareEqualTo)
 			{
 				*((AudioObjectID*)outData) = kObjectID_Box;
@@ -1234,9 +1234,9 @@ static OSStatus	CmlSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver
 			//	just the one device. Note that it is not an error if the string in the
 			//	qualifier doesn't match any devices. In such case, kAudioObjectUnknown is
 			//	the object ID to return.
-			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetPlugInPropertyData: not enough space for the return value of kAudioPlugInPropertyTranslateUIDToDevice");
-			FailWithAction(inQualifierDataSize == sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetPlugInPropertyData: the qualifier is the wrong size for kAudioPlugInPropertyTranslateUIDToDevice");
-			FailWithAction(inQualifierData == NULL, theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetPlugInPropertyData: no qualifier for kAudioPlugInPropertyTranslateUIDToDevice");
+			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: not enough space for the return value of kAudioPlugInPropertyTranslateUIDToDevice");
+			FailWithAction(inQualifierDataSize == sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: the qualifier is the wrong size for kAudioPlugInPropertyTranslateUIDToDevice");
+			FailWithAction(inQualifierData == NULL, theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: no qualifier for kAudioPlugInPropertyTranslateUIDToDevice");
 			if(CFStringCompare(*((CFStringRef*)inQualifierData), CFSTR(kDevice_UID), 0) == kCFCompareEqualTo)
 			{
 				*((AudioObjectID*)outData) = kObjectID_Device;
@@ -1252,7 +1252,7 @@ static OSStatus	CmlSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver
 			//	The resource bundle is a path relative to the path of the plug-in's bundle.
 			//	To specify that the plug-in bundle itself should be used, we just return the
 			//	empty string.
-			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetPlugInPropertyData: not enough space for the return value of kAudioPlugInPropertyResourceBundle");
+			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: not enough space for the return value of kAudioPlugInPropertyResourceBundle");
 			*((CFStringRef*)outData) = CFSTR("");
 			*outDataSize = sizeof(CFStringRef);
 			break;
@@ -1266,7 +1266,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_SetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
+static OSStatus	IclSOF_SetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData, inDataSize, inData)
 	
@@ -1274,18 +1274,18 @@ static OSStatus	CmlSOF_SetPlugInPropertyData(AudioServerPlugInDriverRef inDriver
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_SetPlugInPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetPlugInPropertyData: no address");
-	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetPlugInPropertyData: no place to return the number of properties that changed");
-	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetPlugInPropertyData: no place to return the properties that changed");
-	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_SetPlugInPropertyData: not the plug-in object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetPlugInPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetPlugInPropertyData: no address");
+	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetPlugInPropertyData: no place to return the number of properties that changed");
+	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetPlugInPropertyData: no place to return the properties that changed");
+	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetPlugInPropertyData: not the plug-in object");
 	
 	//	initialize the returned number of changed properties
 	*outNumberPropertiesChanged = 0;
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetPlugInPropertyData() method.
+	//	property in the IclSOF_GetPlugInPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		default:
@@ -1299,7 +1299,7 @@ Done:
 
 #pragma mark Box Property Operations
 
-static Boolean	CmlSOF_HasBoxProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
+static Boolean	IclSOF_HasBoxProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
 {
 	//	This method returns whether or not the box object has the given property.
 	
@@ -1309,14 +1309,14 @@ static Boolean	CmlSOF_HasBoxProperty(AudioServerPlugInDriverRef inDriver, AudioO
 	Boolean theAnswer = false;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "CmlSOF_HasBoxProperty: bad driver reference");
-	FailIf(inAddress == NULL, Done, "CmlSOF_HasBoxProperty: no address");
-	FailIf(inObjectID != kObjectID_Box, Done, "CmlSOF_HasBoxProperty: not the box object");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_HasBoxProperty: bad driver reference");
+	FailIf(inAddress == NULL, Done, "IclSOF_HasBoxProperty: no address");
+	FailIf(inObjectID != kObjectID_Box, Done, "IclSOF_HasBoxProperty: not the box object");
 	
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetBoxPropertyData() method.
+	//	property in the IclSOF_GetBoxPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -1346,7 +1346,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_IsBoxPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
+static OSStatus	IclSOF_IsBoxPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
 {
 	//	This method returns whether or not the given property on the plug-in object can have its
 	//	value changed.
@@ -1357,14 +1357,14 @@ static OSStatus	CmlSOF_IsBoxPropertySettable(AudioServerPlugInDriverRef inDriver
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_IsBoxPropertySettable: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_IsBoxPropertySettable: no address");
-	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_IsBoxPropertySettable: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_IsBoxPropertySettable: not the plug-in object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsBoxPropertySettable: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsBoxPropertySettable: no address");
+	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsBoxPropertySettable: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsBoxPropertySettable: not the plug-in object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetBoxPropertyData() method.
+	//	property in the IclSOF_GetBoxPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -1401,7 +1401,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_GetBoxPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
+static OSStatus	IclSOF_GetBoxPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
 {
 	//	This method returns the byte size of the property's data.
 	
@@ -1411,14 +1411,14 @@ static OSStatus	CmlSOF_GetBoxPropertyDataSize(AudioServerPlugInDriverRef inDrive
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetBoxPropertyDataSize: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetBoxPropertyDataSize: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetBoxPropertyDataSize: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetBoxPropertyDataSize: not the plug-in object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetBoxPropertyDataSize: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetBoxPropertyDataSize: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetBoxPropertyDataSize: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetBoxPropertyDataSize: not the plug-in object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetBoxPropertyData() method.
+	//	property in the IclSOF_GetBoxPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -1510,7 +1510,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
+static OSStatus	IclSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData)
 	
@@ -1518,11 +1518,11 @@ static OSStatus	CmlSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetBoxPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetBoxPropertyData: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetBoxPropertyData: no place to put the return value size");
-	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetBoxPropertyData: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetBoxPropertyData: not the plug-in object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetBoxPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetBoxPropertyData: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetBoxPropertyData: no place to put the return value size");
+	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetBoxPropertyData: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetBoxPropertyData: not the plug-in object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required.
@@ -1533,28 +1533,28 @@ static OSStatus	CmlSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 	{
 		case kAudioObjectPropertyBaseClass:
 			//	The base class for kAudioBoxClassID is kAudioObjectClassID
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the box");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the box");
 			*((AudioClassID*)outData) = kAudioObjectClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyClass:
 			//	The class is always kAudioBoxClassID for regular drivers
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the box");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the box");
 			*((AudioClassID*)outData) = kAudioBoxClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyOwner:
 			//	The owner is the plug-in object
-			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the box");
+			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the box");
 			*((AudioObjectID*)outData) = kObjectID_PlugIn;
 			*outDataSize = sizeof(AudioObjectID);
 			break;
 			
 		case kAudioObjectPropertyName:
 			//	This is the human readable name of the maker of the box.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			*((CFStringRef*)outData) = gBox_Name;
 			pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -1567,15 +1567,15 @@ static OSStatus	CmlSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 			
 		case kAudioObjectPropertyModelName:
 			//	This is the human readable name of the maker of the box.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
-			*((CFStringRef*)outData) = CFSTR("CmlSOFAudio");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
+			*((CFStringRef*)outData) = CFSTR("IclSOFAudio");
 			*outDataSize = sizeof(CFStringRef);
 			break;
 			
 		case kAudioObjectPropertyManufacturer:
 			//	This is the human readable name of the maker of the box.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
-			*((CFStringRef*)outData) = CFSTR("CmlSOFAudio");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
+			*((CFStringRef*)outData) = CFSTR("IclSOFAudio");
 			*outDataSize = sizeof(CFStringRef);
 			break;
 			
@@ -1586,28 +1586,28 @@ static OSStatus	CmlSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 			
 		case kAudioObjectPropertyIdentify:
 			//	This is used to highling the device in the UI, but it's value has no meaning
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyIdentify for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyIdentify for the box");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
 			
 		case kAudioObjectPropertySerialNumber:
 			//	This is the human readable serial number of the box.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertySerialNumber for the box");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertySerialNumber for the box");
 			*((CFStringRef*)outData) = CFSTR("00000001");
 			*outDataSize = sizeof(CFStringRef);
 			break;
 			
 		case kAudioObjectPropertyFirmwareVersion:
 			//	This is the human readable firmware version of the box.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyFirmwareVersion for the box");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyFirmwareVersion for the box");
 			*((CFStringRef*)outData) = CFSTR("1.0");
 			*outDataSize = sizeof(CFStringRef);
 			break;
 			
 		case kAudioBoxPropertyBoxUID:
 			//	Boxes have UIDs the same as devices
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
 			*((CFStringRef*)outData) = CFSTR(kBox_UID);
 			break;
 			
@@ -1615,42 +1615,42 @@ static OSStatus	CmlSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 			//	This value represents how the device is attached to the system. This can be
 			//	any 32 bit integer, but common values for this property are defined in
 			//	<CoreAudio/AudioHardwareBase.h>
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioDevicePropertyTransportType for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioDevicePropertyTransportType for the box");
 			*((UInt32*)outData) = kAudioDeviceTransportTypeBuiltIn;
 			*outDataSize = sizeof(UInt32);
 			break;
 			
 		case kAudioBoxPropertyHasAudio:
 			//	Indicates whether or not the box has audio capabilities
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyHasAudio for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyHasAudio for the box");
 			*((UInt32*)outData) = 1;
 			*outDataSize = sizeof(UInt32);
 			break;
 			
 		case kAudioBoxPropertyHasVideo:
 			//	Indicates whether or not the box has video capabilities
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyHasVideo for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyHasVideo for the box");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
 			
 		case kAudioBoxPropertyHasMIDI:
 			//	Indicates whether or not the box has MIDI capabilities
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyHasMIDI for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyHasMIDI for the box");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
 			
 		case kAudioBoxPropertyIsProtected:
 			//	Indicates whether or not the box has requires authentication to use
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyIsProtected for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyIsProtected for the box");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
 			
 		case kAudioBoxPropertyAcquired:
 			//	When set to a non-zero value, the device is acquired for use by the local machine
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyAcquired for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyAcquired for the box");
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			*((UInt32*)outData) = gBox_Acquired ? 1 : 0;
 			pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -1659,7 +1659,7 @@ static OSStatus	CmlSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 			
 		case kAudioBoxPropertyAcquisitionFailed:
 			//	This is used for notifications to say when an attempt to acquire a device has failed.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyAcquisitionFailed for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyAcquisitionFailed for the box");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -1669,7 +1669,7 @@ static OSStatus	CmlSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			if(gBox_Acquired)
 			{
-				FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyDeviceList for the box");
+				FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyDeviceList for the box");
 				*((AudioObjectID*)outData) = kObjectID_Device;
 				*outDataSize = sizeof(AudioObjectID);
 			}
@@ -1689,7 +1689,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_SetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
+static OSStatus	IclSOF_SetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData, inDataSize, inData)
 	
@@ -1697,24 +1697,24 @@ static OSStatus	CmlSOF_SetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_SetBoxPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetBoxPropertyData: no address");
-	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetBoxPropertyData: no place to return the number of properties that changed");
-	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetBoxPropertyData: no place to return the properties that changed");
-	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_SetBoxPropertyData: not the box object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetBoxPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetBoxPropertyData: no address");
+	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetBoxPropertyData: no place to return the number of properties that changed");
+	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetBoxPropertyData: no place to return the properties that changed");
+	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetBoxPropertyData: not the box object");
 	
 	//	initialize the returned number of changed properties
 	*outNumberPropertiesChanged = 0;
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetPlugInPropertyData() method.
+	//	property in the IclSOF_GetPlugInPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyName:
 			//	Boxes should allow their name to be editable
 			{
-				FailWithAction(inDataSize != sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_SetBoxPropertyData: wrong size for the data for kAudioObjectPropertyName");
+				FailWithAction(inDataSize != sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetBoxPropertyData: wrong size for the data for kAudioObjectPropertyName");
 				CFStringRef* theNewName = (CFStringRef*)inData;
 				pthread_mutex_lock(&gPlugIn_StateMutex);
 				if((theNewName != NULL) && (*theNewName != NULL))
@@ -1740,7 +1740,7 @@ static OSStatus	CmlSOF_SetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 			//	of this property should only send the notificaiton if the hardware wants the app to
 			//	flash it's UI for the device.
 			{
-				FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_SetBoxPropertyData: wrong size for the data for kAudioObjectPropertyIdentify");
+				FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetBoxPropertyData: wrong size for the data for kAudioObjectPropertyIdentify");
 				dispatch_after(dispatch_time(0, 2ULL * 1000ULL * 1000ULL * 1000ULL), dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0),	^()
 																																		{
 																																			AudioObjectPropertyAddress theAddress = { kAudioObjectPropertyIdentify, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
@@ -1752,7 +1752,7 @@ static OSStatus	CmlSOF_SetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 		case kAudioBoxPropertyAcquired:
 			//	When the box is acquired, it means the contents, namely the device, are available to the system
 			{
-				FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_SetBoxPropertyData: wrong size for the data for kAudioBoxPropertyAcquired");
+				FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetBoxPropertyData: wrong size for the data for kAudioBoxPropertyAcquired");
 				pthread_mutex_lock(&gPlugIn_StateMutex);
 				if(gBox_Acquired != (*((UInt32*)inData) != 0))
 				{
@@ -1791,7 +1791,7 @@ Done:
 
 #pragma mark Device Property Operations
 
-static Boolean	CmlSOF_HasDeviceProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
+static Boolean	IclSOF_HasDeviceProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
 {
 	//	This method returns whether or not the given object has the given property.
 	
@@ -1801,13 +1801,13 @@ static Boolean	CmlSOF_HasDeviceProperty(AudioServerPlugInDriverRef inDriver, Aud
 	Boolean theAnswer = false;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "CmlSOF_HasDeviceProperty: bad driver reference");
-	FailIf(inAddress == NULL, Done, "CmlSOF_HasDeviceProperty: no address");
-	FailIf(inObjectID != kObjectID_Device, Done, "CmlSOF_HasDeviceProperty: not the device object");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_HasDeviceProperty: bad driver reference");
+	FailIf(inAddress == NULL, Done, "IclSOF_HasDeviceProperty: no address");
+	FailIf(inObjectID != kObjectID_Device, Done, "IclSOF_HasDeviceProperty: not the device object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetDevicePropertyData() method.
+	//	property in the IclSOF_GetDevicePropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -1847,7 +1847,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_IsDevicePropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
+static OSStatus	IclSOF_IsDevicePropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
 {
 	//	This method returns whether or not the given property on the object can have its value
 	//	changed.
@@ -1858,14 +1858,14 @@ static OSStatus	CmlSOF_IsDevicePropertySettable(AudioServerPlugInDriverRef inDri
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_IsDevicePropertySettable: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_IsDevicePropertySettable: no address");
-	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_IsDevicePropertySettable: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_IsDevicePropertySettable: not the device object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsDevicePropertySettable: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsDevicePropertySettable: no address");
+	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsDevicePropertySettable: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsDevicePropertySettable: not the device object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetDevicePropertyData() method.
+	//	property in the IclSOF_GetDevicePropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -1909,7 +1909,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_GetDevicePropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
+static OSStatus	IclSOF_GetDevicePropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
 {
 	//	This method returns the byte size of the property's data.
 	
@@ -1919,14 +1919,14 @@ static OSStatus	CmlSOF_GetDevicePropertyDataSize(AudioServerPlugInDriverRef inDr
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetDevicePropertyDataSize: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetDevicePropertyDataSize: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetDevicePropertyDataSize: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetDevicePropertyDataSize: not the device object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetDevicePropertyDataSize: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetDevicePropertyDataSize: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetDevicePropertyDataSize: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetDevicePropertyDataSize: not the device object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetDevicePropertyData() method.
+	//	property in the IclSOF_GetDevicePropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -2068,7 +2068,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
+static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData)
 	
@@ -2078,11 +2078,11 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 	UInt32 theItemIndex;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetDevicePropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetDevicePropertyData: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetDevicePropertyData: no place to put the return value size");
-	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetDevicePropertyData: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetDevicePropertyData: not the device object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetDevicePropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetDevicePropertyData: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetDevicePropertyData: no place to put the return value size");
+	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetDevicePropertyData: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetDevicePropertyData: not the device object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required.
@@ -2093,36 +2093,36 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 	{
 		case kAudioObjectPropertyBaseClass:
 			//	The base class for kAudioDeviceClassID is kAudioObjectClassID
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the device");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the device");
 			*((AudioClassID*)outData) = kAudioObjectClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyClass:
 			//	The class is always kAudioDeviceClassID for devices created by drivers
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyClass for the device");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyClass for the device");
 			*((AudioClassID*)outData) = kAudioDeviceClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyOwner:
 			//	The device's owner is the plug-in object
-			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the device");
+			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the device");
 			*((AudioObjectID*)outData) = kObjectID_PlugIn;
 			*outDataSize = sizeof(AudioObjectID);
 			break;
 			
 		case kAudioObjectPropertyName:
 			//	This is the human readable name of the device.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the device");
-			*((CFStringRef*)outData) = CFSTR("CML SOF Audio");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the device");
+			*((CFStringRef*)outData) = CFSTR("ICL SOF Audio");
 			*outDataSize = sizeof(CFStringRef);
 			break;
 			
 		case kAudioObjectPropertyManufacturer:
 			//	This is the human readable name of the maker of the plug-in.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the device");
-			*((CFStringRef*)outData) = CFSTR("HP C1030");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the device");
+			*((CFStringRef*)outData) = CFSTR("Infinix");
 			*outDataSize = sizeof(CFStringRef);
 			break;
 			
@@ -2187,7 +2187,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	This is a CFString that is a persistent token that can identify the same
 			//	audio device across boot sessions. Note that two instances of the same
 			//	device must have different values for this property.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceUID for the device");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceUID for the device");
 			*((CFStringRef*)outData) = CFSTR(kDevice_UID);
 			*outDataSize = sizeof(CFStringRef);
 			break;
@@ -2196,7 +2196,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	This is a CFString that is a persistent token that can identify audio
 			//	devices that are the same kind of device. Note that two instances of the
 			//	save device must have the same value for this property.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyModelUID for the device");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyModelUID for the device");
 			*((CFStringRef*)outData) = CFSTR(kDevice_ModelUID);
 			*outDataSize = sizeof(CFStringRef);
 			break;
@@ -2205,7 +2205,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	This value represents how the device is attached to the system. This can be
 			//	any 32 bit integer, but common values for this property are defined in
 			//	<CoreAudio/AudioHardwareBase.h>
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyTransportType for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyTransportType for the device");
 			*((UInt32*)outData) = kAudioDeviceTransportTypeBuiltIn;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2247,7 +2247,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	devices are synchronized in hardware. Note that a device that either can't
 			//	be synchronized with others or doesn't know should return 0 for this
 			//	property.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyClockDomain for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyClockDomain for the device");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2256,7 +2256,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	This property returns whether or not the device is alive. Note that it is
 			//	note uncommon for a device to be dead but still momentarily availble in the
 			//	device list. In the case of this device, it will always be alive.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceIsAlive for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceIsAlive for the device");
 			*((UInt32*)outData) = 1;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2264,7 +2264,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 		case kAudioDevicePropertyDeviceIsRunning:
 			//	This property returns whether or not IO is running for the device. Note that
 			//	we need to take both the state lock to check this value for thread safety.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceIsRunning for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceIsRunning for the device");
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			*((UInt32*)outData) = ((gDevice_IOIsRunning > 0) > 0) ? 1 : 0;
 			pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -2276,7 +2276,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	default device for content. This is the device that iTunes and QuickTime
 			//	will use to play their content on and FaceTime will use as it's microhphone.
 			//	Nearly all devices should allow for this.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceCanBeDefaultDevice for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceCanBeDefaultDevice for the device");
 			*((UInt32*)outData) = 1;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2286,7 +2286,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	default device. This is the device that is used to play interface sounds and
 			//	other incidental or UI-related sounds on. Most devices should allow this
 			//	although devices with lots of latency may not want to.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceCanBeDefaultSystemDevice for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceCanBeDefaultSystemDevice for the device");
 			*((UInt32*)outData) = 1;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2294,7 +2294,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 		case kAudioDevicePropertyLatency:
 			//	This property returns the presentation latency of the device. For this,
 			//	device, the value is 0 due to the fact that it always vends silence.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyLatency for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyLatency for the device");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2388,7 +2388,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 
 		case kAudioDevicePropertySafetyOffset:
 			//	How far ahead of DMA position CoreAudio should write (in frames)
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertySafetyOffset for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertySafetyOffset for the device");
 			*((UInt32*)outData) = 128;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2396,7 +2396,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 		case kAudioDevicePropertyNominalSampleRate:
 			//	This property returns the nominal sample rate of the device. Note that we
 			//	only need to take the state lock to get this value.
-			FailWithAction(inDataSize < sizeof(Float64), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyNominalSampleRate for the device");
+			FailWithAction(inDataSize < sizeof(Float64), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyNominalSampleRate for the device");
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			*((Float64*)outData) = gDevice_SampleRate;
 			pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -2437,7 +2437,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 		
 		case kAudioDevicePropertyIsHidden:
 			//	This returns whether or not the device is visible to clients.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyIsHidden for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyIsHidden for the device");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2445,7 +2445,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 		case kAudioDevicePropertyPreferredChannelsForStereo:
 			//	This property returns which two channesl to use as left/right for stereo
 			//	data by default. Note that the channel numbers are 1-based.
-			FailWithAction(inDataSize < (2 * sizeof(UInt32)), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyPreferredChannelsForStereo for the device");
+			FailWithAction(inDataSize < (2 * sizeof(UInt32)), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyPreferredChannelsForStereo for the device");
 			((UInt32*)outData)[0] = 1;
 			((UInt32*)outData)[1] = 2;
 			*outDataSize = 2 * sizeof(UInt32);
@@ -2457,7 +2457,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			{
 				//	calcualte how big the
 				UInt32 theACLSize = offsetof(AudioChannelLayout, mChannelDescriptions) + (2 * sizeof(AudioChannelDescription));
-				FailWithAction(inDataSize < theACLSize, theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyPreferredChannelLayout for the device");
+				FailWithAction(inDataSize < theACLSize, theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyPreferredChannelLayout for the device");
 				((AudioChannelLayout*)outData)->mChannelLayoutTag = kAudioChannelLayoutTag_UseChannelDescriptions;
 				((AudioChannelLayout*)outData)->mChannelBitmap = 0;
 				((AudioChannelLayout*)outData)->mNumberChannelDescriptions = 2;
@@ -2476,7 +2476,7 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 		case kAudioDevicePropertyZeroTimeStampPeriod:
 			//	This property returns how many frames the HAL should expect to see between
 			//	successive sample times in the zero time stamps this device provides.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyZeroTimeStampPeriod for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyZeroTimeStampPeriod for the device");
 			*((UInt32*)outData) = kDevice_RingBufferSize;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2484,11 +2484,11 @@ static OSStatus	CmlSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 		case kAudioDevicePropertyIcon:
 			{
 				//	This is a CFURL that points to the device's Icon in the plug-in's resource bundle.
-				FailWithAction(inDataSize < sizeof(CFURLRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceUID for the device");
+				FailWithAction(inDataSize < sizeof(CFURLRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceUID for the device");
 				CFBundleRef theBundle = CFBundleGetBundleWithIdentifier(CFSTR(kPlugIn_BundleID));
-				FailWithAction(theBundle == NULL, theAnswer = kAudioHardwareUnspecifiedError, Done, "CmlSOF_GetDevicePropertyData: could not get the plug-in bundle for kAudioDevicePropertyIcon");
+				FailWithAction(theBundle == NULL, theAnswer = kAudioHardwareUnspecifiedError, Done, "IclSOF_GetDevicePropertyData: could not get the plug-in bundle for kAudioDevicePropertyIcon");
 				CFURLRef theURL = CFBundleCopyResourceURL(theBundle, CFSTR("DeviceIcon.icns"), NULL, NULL);
-				FailWithAction(theURL == NULL, theAnswer = kAudioHardwareUnspecifiedError, Done, "CmlSOF_GetDevicePropertyData: could not get the URL for kAudioDevicePropertyIcon");
+				FailWithAction(theURL == NULL, theAnswer = kAudioHardwareUnspecifiedError, Done, "IclSOF_GetDevicePropertyData: could not get the URL for kAudioDevicePropertyIcon");
 				*((CFURLRef*)outData) = theURL;
 				*outDataSize = sizeof(CFURLRef);
 			}
@@ -2503,7 +2503,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_SetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
+static OSStatus	IclSOF_SetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData)
 	
@@ -2513,18 +2513,18 @@ static OSStatus	CmlSOF_SetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 	UInt64 theNewSampleRate;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_SetDevicePropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetDevicePropertyData: no address");
-	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetDevicePropertyData: no place to return the number of properties that changed");
-	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetDevicePropertyData: no place to return the properties that changed");
-	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_SetDevicePropertyData: not the device object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetDevicePropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetDevicePropertyData: no address");
+	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetDevicePropertyData: no place to return the number of properties that changed");
+	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetDevicePropertyData: no place to return the properties that changed");
+	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetDevicePropertyData: not the device object");
 	
 	//	initialize the returned number of changed properties
 	*outNumberPropertiesChanged = 0;
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetDevicePropertyData() method.
+	//	property in the IclSOF_GetDevicePropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioDevicePropertyNominalSampleRate:
@@ -2532,8 +2532,8 @@ static OSStatus	CmlSOF_SetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	RequestConfigChange/PerformConfigChange machinery.
 
 			//	check the arguments
-			FailWithAction(inDataSize != sizeof(Float64), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_SetDevicePropertyData: wrong size for the data for kAudioDevicePropertyNominalSampleRate");
-			FailWithAction(*((const Float64*)inData) != 48000.0, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetDevicePropertyData: unsupported value for kAudioDevicePropertyNominalSampleRate");
+			FailWithAction(inDataSize != sizeof(Float64), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetDevicePropertyData: wrong size for the data for kAudioDevicePropertyNominalSampleRate");
+			FailWithAction(*((const Float64*)inData) != 48000.0, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetDevicePropertyData: unsupported value for kAudioDevicePropertyNominalSampleRate");
 			
 			//	make sure that the new value is different than the old value
 			pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -2559,7 +2559,7 @@ Done:
 
 #pragma mark Stream Property Operations
 
-static Boolean	CmlSOF_HasStreamProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
+static Boolean	IclSOF_HasStreamProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
 {
 	//	This method returns whether or not the given object has the given property.
 	
@@ -2569,13 +2569,13 @@ static Boolean	CmlSOF_HasStreamProperty(AudioServerPlugInDriverRef inDriver, Aud
 	Boolean theAnswer = false;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "CmlSOF_HasStreamProperty: bad driver reference");
-	FailIf(inAddress == NULL, Done, "CmlSOF_HasStreamProperty: no address");
-	FailIf((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), Done, "CmlSOF_HasStreamProperty: not a stream object");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_HasStreamProperty: bad driver reference");
+	FailIf(inAddress == NULL, Done, "IclSOF_HasStreamProperty: no address");
+	FailIf((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), Done, "IclSOF_HasStreamProperty: not a stream object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetStreamPropertyData() method.
+	//	property in the IclSOF_GetStreamPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -2599,7 +2599,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_IsStreamPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
+static OSStatus	IclSOF_IsStreamPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
 {
 	//	This method returns whether or not the given property on the object can have its value
 	//	changed.
@@ -2610,14 +2610,14 @@ static OSStatus	CmlSOF_IsStreamPropertySettable(AudioServerPlugInDriverRef inDri
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_IsStreamPropertySettable: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_IsStreamPropertySettable: no address");
-	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_IsStreamPropertySettable: no place to put the return value");
-	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_IsStreamPropertySettable: not a stream object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsStreamPropertySettable: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsStreamPropertySettable: no address");
+	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsStreamPropertySettable: no place to put the return value");
+	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsStreamPropertySettable: not a stream object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetStreamPropertyData() method.
+	//	property in the IclSOF_GetStreamPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -2648,7 +2648,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_GetStreamPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
+static OSStatus	IclSOF_GetStreamPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
 {
 	//	This method returns the byte size of the property's data.
 	
@@ -2658,14 +2658,14 @@ static OSStatus	CmlSOF_GetStreamPropertyDataSize(AudioServerPlugInDriverRef inDr
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetStreamPropertyDataSize: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetStreamPropertyDataSize: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetStreamPropertyDataSize: no place to put the return value");
-	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetStreamPropertyDataSize: not a stream object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetStreamPropertyDataSize: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetStreamPropertyDataSize: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetStreamPropertyDataSize: no place to put the return value");
+	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetStreamPropertyDataSize: not a stream object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetStreamPropertyData() method.
+	//	property in the IclSOF_GetStreamPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -2723,7 +2723,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
+static OSStatus	IclSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData)
 	
@@ -2732,11 +2732,11 @@ static OSStatus	CmlSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 	UInt32 theNumberItemsToFetch;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetStreamPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetStreamPropertyData: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetStreamPropertyData: no place to put the return value size");
-	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetStreamPropertyData: no place to put the return value");
-	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetStreamPropertyData: not a stream object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetStreamPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetStreamPropertyData: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetStreamPropertyData: no place to put the return value size");
+	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetStreamPropertyData: no place to put the return value");
+	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetStreamPropertyData: not a stream object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required.
@@ -2747,21 +2747,21 @@ static OSStatus	CmlSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 	{
 		case kAudioObjectPropertyBaseClass:
 			//	The base class for kAudioStreamClassID is kAudioObjectClassID
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetStreamPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the stream");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the stream");
 			*((AudioClassID*)outData) = kAudioObjectClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyClass:
 			//	The class is always kAudioStreamClassID for streams created by drivers
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetStreamPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the stream");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the stream");
 			*((AudioClassID*)outData) = kAudioStreamClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyOwner:
 			//	The stream's owner is the device object
-			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetStreamPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the stream");
+			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the stream");
 			*((AudioObjectID*)outData) = kObjectID_Device;
 			*outDataSize = sizeof(AudioObjectID);
 			break;
@@ -2775,7 +2775,7 @@ static OSStatus	CmlSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 			//	This property tells the device whether or not the given stream is going to
 			//	be used for IO. Note that we need to take the state lock to examine this
 			//	value.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyIsActive for the stream");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyIsActive for the stream");
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			*((UInt32*)outData) = (inObjectID == kObjectID_Stream_Input) ? gStream_Input_IsActive : gStream_Output_IsActive;
 			pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -2784,7 +2784,7 @@ static OSStatus	CmlSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 
 		case kAudioStreamPropertyDirection:
 			//	This returns whether the stream is an input stream or an output stream.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyDirection for the stream");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyDirection for the stream");
 			*((UInt32*)outData) = (inObjectID == kObjectID_Stream_Input) ? 1 : 0;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2793,7 +2793,7 @@ static OSStatus	CmlSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 			//	This returns a value that indicates what is at the other end of the stream
 			//	such as a speaker or headphones, or a microphone. Values for this property
 			//	are defined in <CoreAudio/AudioHardwareBase.h>
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyTerminalType for the stream");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyTerminalType for the stream");
 			*((UInt32*)outData) = (inObjectID == kObjectID_Stream_Input) ? kAudioStreamTerminalTypeMicrophone : kAudioStreamTerminalTypeSpeaker;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2803,14 +2803,14 @@ static OSStatus	CmlSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 			//	the stream. For exmaple, if a device has two output streams with two
 			//	channels each, then the starting channel number for the first stream is 1
 			//	and ths starting channel number fo the second stream is 3.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyStartingChannel for the stream");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyStartingChannel for the stream");
 			*((UInt32*)outData) = 1;
 			*outDataSize = sizeof(UInt32);
 			break;
 
 		case kAudioStreamPropertyLatency:
 			//	Additional presentation latency: DMA buffer + DSP pipeline processing
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyLatency for the stream");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyLatency for the stream");
 			*((UInt32*)outData) = 512;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2822,7 +2822,7 @@ static OSStatus	CmlSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 			//	this value.
 			//	Note that for devices that don't override the mix operation, the virtual
 			//	format has to be the same as the physical format.
-			FailWithAction(inDataSize < sizeof(AudioStreamBasicDescription), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyVirtualFormat for the stream");
+			FailWithAction(inDataSize < sizeof(AudioStreamBasicDescription), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyVirtualFormat for the stream");
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			((AudioStreamBasicDescription*)outData)->mSampleRate = gDevice_SampleRate;
 			((AudioStreamBasicDescription*)outData)->mFormatID = kAudioFormatLinearPCM;
@@ -2893,7 +2893,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_SetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
+static OSStatus	IclSOF_SetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData)
 	
@@ -2903,24 +2903,24 @@ static OSStatus	CmlSOF_SetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 	UInt64 theNewSampleRate;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_SetStreamPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetStreamPropertyData: no address");
-	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetStreamPropertyData: no place to return the number of properties that changed");
-	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetStreamPropertyData: no place to return the properties that changed");
-	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_SetStreamPropertyData: not a stream object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetStreamPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetStreamPropertyData: no address");
+	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetStreamPropertyData: no place to return the number of properties that changed");
+	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetStreamPropertyData: no place to return the properties that changed");
+	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetStreamPropertyData: not a stream object");
 	
 	//	initialize the returned number of changed properties
 	*outNumberPropertiesChanged = 0;
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetStreamPropertyData() method.
+	//	property in the IclSOF_GetStreamPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioStreamPropertyIsActive:
 			//	Changing the active state of a stream doesn't affect IO or change the structure
 			//	so we can just save the state and send the notification.
-			FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_SetStreamPropertyData: wrong size for the data for kAudioDevicePropertyNominalSampleRate");
+			FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetStreamPropertyData: wrong size for the data for kAudioDevicePropertyNominalSampleRate");
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			if(inObjectID == kObjectID_Stream_Input)
 			{
@@ -2953,15 +2953,15 @@ static OSStatus	CmlSOF_SetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 			//	RequestConfigChange/PerformConfigChange machinery. Note that because this
 			//	device only supports 2 channel 32 bit float data, the only thing that can
 			//	change is the sample rate.
-			FailWithAction(inDataSize != sizeof(AudioStreamBasicDescription), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_SetStreamPropertyData: wrong size for the data for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mFormatID != kAudioFormatLinearPCM, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "CmlSOF_SetStreamPropertyData: unsupported format ID for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mFormatFlags != (kAudioFormatFlagIsFloat | kAudioFormatFlagsNativeEndian | kAudioFormatFlagIsPacked), theAnswer = kAudioDeviceUnsupportedFormatError, Done, "CmlSOF_SetStreamPropertyData: unsupported format flags for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mBytesPerPacket != 8, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "CmlSOF_SetStreamPropertyData: unsupported bytes per packet for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mFramesPerPacket != 1, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "CmlSOF_SetStreamPropertyData: unsupported frames per packet for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mBytesPerFrame != 8, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "CmlSOF_SetStreamPropertyData: unsupported bytes per frame for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mChannelsPerFrame != 2, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "CmlSOF_SetStreamPropertyData: unsupported channels per frame for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mBitsPerChannel != 32, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "CmlSOF_SetStreamPropertyData: unsupported bits per channel for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mSampleRate != 48000.0, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetStreamPropertyData: unsupported sample rate for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(inDataSize != sizeof(AudioStreamBasicDescription), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetStreamPropertyData: wrong size for the data for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mFormatID != kAudioFormatLinearPCM, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IclSOF_SetStreamPropertyData: unsupported format ID for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mFormatFlags != (kAudioFormatFlagIsFloat | kAudioFormatFlagsNativeEndian | kAudioFormatFlagIsPacked), theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IclSOF_SetStreamPropertyData: unsupported format flags for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mBytesPerPacket != 8, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IclSOF_SetStreamPropertyData: unsupported bytes per packet for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mFramesPerPacket != 1, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IclSOF_SetStreamPropertyData: unsupported frames per packet for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mBytesPerFrame != 8, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IclSOF_SetStreamPropertyData: unsupported bytes per frame for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mChannelsPerFrame != 2, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IclSOF_SetStreamPropertyData: unsupported channels per frame for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mBitsPerChannel != 32, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IclSOF_SetStreamPropertyData: unsupported bits per channel for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mSampleRate != 48000.0, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetStreamPropertyData: unsupported sample rate for kAudioStreamPropertyPhysicalFormat");
 			
 			//	If we made it this far, the requested format is something we support, so make sure the sample rate is actually different
 			pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -2987,7 +2987,7 @@ Done:
 
 #pragma mark Control Property Operations
 
-static Boolean	CmlSOF_HasControlProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
+static Boolean	IclSOF_HasControlProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
 {
 	//	This method returns whether or not the given object has the given property.
 	
@@ -2997,12 +2997,12 @@ static Boolean	CmlSOF_HasControlProperty(AudioServerPlugInDriverRef inDriver, Au
 	Boolean theAnswer = false;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "CmlSOF_HasControlProperty: bad driver reference");
-	FailIf(inAddress == NULL, Done, "CmlSOF_HasControlProperty: no address");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_HasControlProperty: bad driver reference");
+	FailIf(inAddress == NULL, Done, "IclSOF_HasControlProperty: no address");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetControlPropertyData() method.
+	//	property in the IclSOF_GetControlPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_Volume_Input_Master:
@@ -3064,7 +3064,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_IsControlPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
+static OSStatus	IclSOF_IsControlPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
 {
 	//	This method returns whether or not the given property on the object can have its value
 	//	changed.
@@ -3075,13 +3075,13 @@ static OSStatus	CmlSOF_IsControlPropertySettable(AudioServerPlugInDriverRef inDr
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_IsControlPropertySettable: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_IsControlPropertySettable: no address");
-	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_IsControlPropertySettable: no place to put the return value");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsControlPropertySettable: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsControlPropertySettable: no address");
+	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsControlPropertySettable: no place to put the return value");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetControlPropertyData() method.
+	//	property in the IclSOF_GetControlPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_Volume_Input_Master:
@@ -3168,7 +3168,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_GetControlPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
+static OSStatus	IclSOF_GetControlPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
 {
 	//	This method returns the byte size of the property's data.
 	
@@ -3178,13 +3178,13 @@ static OSStatus	CmlSOF_GetControlPropertyDataSize(AudioServerPlugInDriverRef inD
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetControlPropertyDataSize: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetControlPropertyDataSize: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetControlPropertyDataSize: no place to put the return value");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetControlPropertyDataSize: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetControlPropertyDataSize: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetControlPropertyDataSize: no place to put the return value");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetControlPropertyData() method.
+	//	property in the IclSOF_GetControlPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_Volume_Input_Master:
@@ -3334,7 +3334,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
+static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
 {
 	#pragma unused(inClientProcessID)
 	
@@ -3344,10 +3344,10 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 	UInt32 theItemIndex;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetControlPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetControlPropertyData: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetControlPropertyData: no place to put the return value size");
-	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetControlPropertyData: no place to put the return value");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetControlPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetControlPropertyData: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetControlPropertyData: no place to put the return value size");
+	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetControlPropertyData: no place to put the return value");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required.
@@ -3362,21 +3362,21 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 			{
 				case kAudioObjectPropertyBaseClass:
 					//	The base class for kAudioVolumeControlClassID is kAudioLevelControlClassID
-					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the volume control");
+					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the volume control");
 					*((AudioClassID*)outData) = kAudioLevelControlClassID;
 					*outDataSize = sizeof(AudioClassID);
 					break;
 					
 				case kAudioObjectPropertyClass:
 					//	Volume controls are of the class, kAudioVolumeControlClassID
-					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the volume control");
+					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the volume control");
 					*((AudioClassID*)outData) = kAudioVolumeControlClassID;
 					*outDataSize = sizeof(AudioClassID);
 					break;
 					
 				case kAudioObjectPropertyOwner:
 					//	The control's owner is the device object
-					FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the volume control");
+					FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the volume control");
 					*((AudioObjectID*)outData) = kObjectID_Device;
 					*outDataSize = sizeof(AudioObjectID);
 					break;
@@ -3388,14 +3388,14 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioControlPropertyScope:
 					//	This property returns the scope that the control is attached to.
-					FailWithAction(inDataSize < sizeof(AudioObjectPropertyScope), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyScope for the volume control");
+					FailWithAction(inDataSize < sizeof(AudioObjectPropertyScope), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyScope for the volume control");
 					*((AudioObjectPropertyScope*)outData) = (inObjectID == kObjectID_Volume_Input_Master) ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput;
 					*outDataSize = sizeof(AudioObjectPropertyScope);
 					break;
 
 				case kAudioControlPropertyElement:
 					//	This property returns the element that the control is attached to.
-					FailWithAction(inDataSize < sizeof(AudioObjectPropertyElement), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyElement for the volume control");
+					FailWithAction(inDataSize < sizeof(AudioObjectPropertyElement), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyElement for the volume control");
 					*((AudioObjectPropertyElement*)outData) = kAudioObjectPropertyElementMain;
 					*outDataSize = sizeof(AudioObjectPropertyElement);
 					break;
@@ -3403,7 +3403,7 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 				case kAudioLevelControlPropertyScalarValue:
 					//	This returns the value of the control in the normalized range of 0 to 1.
 					//	Note that we need to take the state lock to examine the value.
-					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyScalarValue for the volume control");
+					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyScalarValue for the volume control");
 					pthread_mutex_lock(&gPlugIn_StateMutex);
 					*((Float32*)outData) = (inObjectID == kObjectID_Volume_Input_Master) ? gVolume_Input_Master_Value : gVolume_Output_Master_Value;
 					pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -3413,7 +3413,7 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 				case kAudioLevelControlPropertyDecibelValue:
 					//	This returns the dB value of the control.
 					//	Note that we need to take the state lock to examine the value.
-					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelValue for the volume control");
+					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelValue for the volume control");
 					pthread_mutex_lock(&gPlugIn_StateMutex);
 					*((Float32*)outData) = (inObjectID == kObjectID_Volume_Input_Master) ? gVolume_Input_Master_Value : gVolume_Output_Master_Value;
 					pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -3429,7 +3429,7 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioLevelControlPropertyDecibelRange:
 					//	This returns the dB range of the control.
-					FailWithAction(inDataSize < sizeof(AudioValueRange), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelRange for the volume control");
+					FailWithAction(inDataSize < sizeof(AudioValueRange), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelRange for the volume control");
 					((AudioValueRange*)outData)->mMinimum = kVolume_MinDB;
 					((AudioValueRange*)outData)->mMaximum = kVolume_MaxDB;
 					*outDataSize = sizeof(AudioValueRange);
@@ -3437,7 +3437,7 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioLevelControlPropertyConvertScalarToDecibels:
 					//	This takes the scalar value in outData and converts it to dB.
-					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelValue for the volume control");
+					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelValue for the volume control");
 					
 					//	clamp the value to be between 0 and 1
 					if(*((Float32*)outData) < 0.0)
@@ -3460,7 +3460,7 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioLevelControlPropertyConvertDecibelsToScalar:
 					//	This takes the dB value in outData and converts it to scalar.
-					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelValue for the volume control");
+					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelValue for the volume control");
 					
 					//	clamp the value to be between kVolume_MinDB and kVolume_MaxDB
 					if(*((Float32*)outData) < kVolume_MinDB)
@@ -3494,21 +3494,21 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 			{
 				case kAudioObjectPropertyBaseClass:
 					//	The base class for kAudioMuteControlClassID is kAudioBooleanControlClassID
-					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the mute control");
+					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the mute control");
 					*((AudioClassID*)outData) = kAudioBooleanControlClassID;
 					*outDataSize = sizeof(AudioClassID);
 					break;
 					
 				case kAudioObjectPropertyClass:
 					//	Mute controls are of the class, kAudioMuteControlClassID
-					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the mute control");
+					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the mute control");
 					*((AudioClassID*)outData) = kAudioMuteControlClassID;
 					*outDataSize = sizeof(AudioClassID);
 					break;
 					
 				case kAudioObjectPropertyOwner:
 					//	The control's owner is the device object
-					FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the mute control");
+					FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the mute control");
 					*((AudioObjectID*)outData) = kObjectID_Device;
 					*outDataSize = sizeof(AudioObjectID);
 					break;
@@ -3520,14 +3520,14 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioControlPropertyScope:
 					//	This property returns the scope that the control is attached to.
-					FailWithAction(inDataSize < sizeof(AudioObjectPropertyScope), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyScope for the mute control");
+					FailWithAction(inDataSize < sizeof(AudioObjectPropertyScope), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyScope for the mute control");
 					*((AudioObjectPropertyScope*)outData) = (inObjectID == kObjectID_Mute_Input_Master) ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput;
 					*outDataSize = sizeof(AudioObjectPropertyScope);
 					break;
 
 				case kAudioControlPropertyElement:
 					//	This property returns the element that the control is attached to.
-					FailWithAction(inDataSize < sizeof(AudioObjectPropertyElement), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyElement for the mute control");
+					FailWithAction(inDataSize < sizeof(AudioObjectPropertyElement), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyElement for the mute control");
 					*((AudioObjectPropertyElement*)outData) = kAudioObjectPropertyElementMain;
 					*outDataSize = sizeof(AudioObjectPropertyElement);
 					break;
@@ -3536,7 +3536,7 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 					//	This returns the value of the mute control where 0 means that mute is off
 					//	and audio can be heard and 1 means that mute is on and audio cannot be heard.
 					//	Note that we need to take the state lock to examine this value.
-					FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioBooleanControlPropertyValue for the mute control");
+					FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioBooleanControlPropertyValue for the mute control");
 					pthread_mutex_lock(&gPlugIn_StateMutex);
 					*((UInt32*)outData) = (inObjectID == kObjectID_Mute_Input_Master) ? (gMute_Input_Master_Value ? 1 : 0) : (gMute_Output_Master_Value ? 1 : 0);
 					pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -3555,21 +3555,21 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 			{
 				case kAudioObjectPropertyBaseClass:
 					//	The base class for kAudioDataSourceControlClassID is kAudioSelectorControlClassID
-					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the data source control");
+					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the data source control");
 					*((AudioClassID*)outData) = kAudioSelectorControlClassID;
 					*outDataSize = sizeof(AudioClassID);
 					break;
 					
 				case kAudioObjectPropertyClass:
 					//	Data Source controls are of the class, kAudioDataSourceControlClassID
-					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the data source control");
+					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the data source control");
 					*((AudioClassID*)outData) = kAudioDataSourceControlClassID;
 					*outDataSize = sizeof(AudioClassID);
 					break;
 					
 				case kAudioObjectPropertyOwner:
 					//	The control's owner is the device object
-					FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the data source control");
+					FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the data source control");
 					*((AudioObjectID*)outData) = kObjectID_Device;
 					*outDataSize = sizeof(AudioObjectID);
 					break;
@@ -3581,14 +3581,14 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioControlPropertyScope:
 					//	This property returns the scope that the control is attached to.
-					FailWithAction(inDataSize < sizeof(AudioObjectPropertyScope), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyScope for the data source control");
+					FailWithAction(inDataSize < sizeof(AudioObjectPropertyScope), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyScope for the data source control");
 					*((AudioObjectPropertyScope*)outData) = (inObjectID == kObjectID_DataSource_Input_Master) ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput;
 					*outDataSize = sizeof(AudioObjectPropertyScope);
 					break;
 
 				case kAudioControlPropertyElement:
 					//	This property returns the element that the control is attached to.
-					FailWithAction(inDataSize < sizeof(AudioObjectPropertyElement), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyElement for the data source control");
+					FailWithAction(inDataSize < sizeof(AudioObjectPropertyElement), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyElement for the data source control");
 					*((AudioObjectPropertyElement*)outData) = kAudioObjectPropertyElementMain;
 					*outDataSize = sizeof(AudioObjectPropertyElement);
 					break;
@@ -3596,7 +3596,7 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 				case kAudioSelectorControlPropertyCurrentItem:
 					//	This returns the value of the data source selector.
 					//	Note that we need to take the state lock to examine this value.
-					FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioSelectorControlPropertyCurrentItem for the data source control");
+					FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioSelectorControlPropertyCurrentItem for the data source control");
 					pthread_mutex_lock(&gPlugIn_StateMutex);
 					*((UInt32*)outData) = (inObjectID == kObjectID_DataSource_Input_Master) ? gDataSource_Input_Master_Value : gDataSource_Output_Master_Value;
 					pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -3629,9 +3629,9 @@ static OSStatus	CmlSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioSelectorControlPropertyItemName:
 					//	This returns the user-readable name for the selector item in the qualifier
-					FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: not enough space for the return value of kAudioSelectorControlPropertyItemName for the data source control");
-					FailWithAction(inQualifierDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_GetControlPropertyData: wrong size for the qualifier of kAudioSelectorControlPropertyItemName for the data source control");
-					FailWithAction(*((const UInt32*)inQualifierData) >= kDataSource_NumberItems, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_GetControlPropertyData: the item in the qualifier is not valid for kAudioSelectorControlPropertyItemName for the data source control");
+					FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioSelectorControlPropertyItemName for the data source control");
+					FailWithAction(inQualifierDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: wrong size for the qualifier of kAudioSelectorControlPropertyItemName for the data source control");
+					FailWithAction(*((const UInt32*)inQualifierData) >= kDataSource_NumberItems, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetControlPropertyData: the item in the qualifier is not valid for kAudioSelectorControlPropertyItemName for the data source control");
 					*((CFStringRef*)outData) = CFStringCreateCopy(NULL,
 					(inObjectID == kObjectID_DataSource_Input_Master)
 					? CFSTR("Internal Microphone") : CFSTR("Internal Speaker"));
@@ -3653,7 +3653,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
+static OSStatus	IclSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData)
 	
@@ -3662,17 +3662,17 @@ static OSStatus	CmlSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDrive
 	Float32 theNewVolume;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_SetControlPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetControlPropertyData: no address");
-	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetControlPropertyData: no place to return the number of properties that changed");
-	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetControlPropertyData: no place to return the properties that changed");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetControlPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetControlPropertyData: no address");
+	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetControlPropertyData: no place to return the number of properties that changed");
+	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetControlPropertyData: no place to return the properties that changed");
 	
 	//	initialize the returned number of changed properties
 	*outNumberPropertiesChanged = 0;
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the CmlSOF_GetControlPropertyData() method.
+	//	property in the IclSOF_GetControlPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_Volume_Input_Master:
@@ -3682,7 +3682,7 @@ static OSStatus	CmlSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDrive
 				case kAudioLevelControlPropertyScalarValue:
 					//	For the scalar volume, we clamp the new value to [0, 1]. Note that if this
 					//	value changes, it implies that the dB value changed too.
-					FailWithAction(inDataSize != sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_SetControlPropertyData: wrong size for the data for kAudioLevelControlPropertyScalarValue");
+					FailWithAction(inDataSize != sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetControlPropertyData: wrong size for the data for kAudioLevelControlPropertyScalarValue");
 					theNewVolume = *((const Float32*)inData);
 					if(theNewVolume < 0.0)
 					{
@@ -3728,7 +3728,7 @@ static OSStatus	CmlSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDrive
 					//	For the dB value, we first convert it to a scalar value since that is how
 					//	the value is tracked. Note that if this value changes, it implies that the
 					//	scalar value changes as well.
-					FailWithAction(inDataSize != sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_SetControlPropertyData: wrong size for the data for kAudioLevelControlPropertyScalarValue");
+					FailWithAction(inDataSize != sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetControlPropertyData: wrong size for the data for kAudioLevelControlPropertyScalarValue");
 					theNewVolume = *((const Float32*)inData);
 					if(theNewVolume < kVolume_MinDB)
 					{
@@ -3786,7 +3786,7 @@ static OSStatus	CmlSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDrive
 			switch(inAddress->mSelector)
 			{
 				case kAudioBooleanControlPropertyValue:
-					FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_SetControlPropertyData: wrong size for the data for kAudioBooleanControlPropertyValue");
+					FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetControlPropertyData: wrong size for the data for kAudioBooleanControlPropertyValue");
 					pthread_mutex_lock(&gPlugIn_StateMutex);
 					if(inObjectID == kObjectID_Mute_Input_Master)
 					{
@@ -3826,8 +3826,8 @@ static OSStatus	CmlSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDrive
 				case kAudioSelectorControlPropertyCurrentItem:
 					//	For selector controls, we check to make sure the requested value is in the
 					//	available items list and just store the value.
-					FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "CmlSOF_SetControlPropertyData: wrong size for the data for kAudioSelectorControlPropertyCurrentItem");
-					FailWithAction(*((const UInt32*)inData) >= kDataSource_NumberItems, theAnswer = kAudioHardwareIllegalOperationError, Done, "CmlSOF_SetControlPropertyData: requested item not in available items list for kAudioSelectorControlPropertyCurrentItem");
+					FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetControlPropertyData: wrong size for the data for kAudioSelectorControlPropertyCurrentItem");
+					FailWithAction(*((const UInt32*)inData) >= kDataSource_NumberItems, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetControlPropertyData: requested item not in available items list for kAudioSelectorControlPropertyCurrentItem");
 					pthread_mutex_lock(&gPlugIn_StateMutex);
 					if(inObjectID == kObjectID_DataSource_Input_Master)
 					{
@@ -3871,7 +3871,7 @@ Done:
 
 #pragma mark IO Operations
 
-static OSStatus	CmlSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID)
+static OSStatus	IclSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID)
 {
 	//	This call tells the device that IO is starting for the given client. When this routine
 	//	returns, the device's clock is running and it is ready to have data read/written. It is
@@ -3885,8 +3885,8 @@ static OSStatus	CmlSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectI
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_StartIO: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_StartIO: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_StartIO: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_StartIO: bad device ID");
 
 	//	we need to hold the state lock
 	pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -3903,7 +3903,7 @@ static OSStatus	CmlSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectI
 		if(gKextConnection == 0)
 		{
 			io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault,
-				IOServiceMatching("CmlSOFAudioDevice"));
+				IOServiceMatching("IclSOFAudioDevice"));
 			if(service != 0)
 			{
 				IOServiceOpen(service, mach_task_self(), 0, &gKextConnection);
@@ -3930,7 +3930,7 @@ static OSStatus	CmlSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectI
 			{
 				mach_vm_address_t caddr = 0;
 				mach_vm_size_t csize = 0;
-				kern_return_t ckr = IOConnectMapMemory64(gKextConnection, kCmlSOF_MemCapture,
+				kern_return_t ckr = IOConnectMapMemory64(gKextConnection, kIclSOF_MemCapture,
 					mach_task_self(), &caddr, &csize, kIOMapAnywhere);
 				if(ckr == KERN_SUCCESS && caddr != 0)
 				{
@@ -3945,7 +3945,7 @@ static OSStatus	CmlSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectI
 			{
 				mach_vm_address_t faddr = 0;
 				mach_vm_size_t fsize = 0;
-				kern_return_t fkr = IOConnectMapMemory64(gKextConnection, kCmlSOF_MemFlags,
+				kern_return_t fkr = IOConnectMapMemory64(gKextConnection, kIclSOF_MemFlags,
 					mach_task_self(), &faddr, &fsize, kIOMapAnywhere);
 				if(fkr == KERN_SUCCESS && faddr != 0)
 				{
@@ -3954,8 +3954,8 @@ static OSStatus	CmlSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectI
 				}
 			}
 			//	Start playback + capture
-			IOConnectCallScalarMethod(gKextConnection, kCmlSOF_StartPlayback, NULL, 0, NULL, NULL);
-			IOConnectCallScalarMethod(gKextConnection, kCmlSOF_StartCapture, NULL, 0, NULL, NULL);
+			IOConnectCallScalarMethod(gKextConnection, kIclSOF_StartPlayback, NULL, 0, NULL, NULL);
+			IOConnectCallScalarMethod(gKextConnection, kIclSOF_StartCapture, NULL, 0, NULL, NULL);
 		}
 
 		gDevice_IOIsRunning = 1;
@@ -3978,7 +3978,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID)
+static OSStatus	IclSOF_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID)
 {
 	//	This call tells the device that the client has stopped IO. The driver can stop the hardware
 	//	once all clients have stopped.
@@ -3989,8 +3989,8 @@ static OSStatus	CmlSOF_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_StopIO: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_StopIO: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_StopIO: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_StopIO: bad device ID");
 
 	//	we need to hold the state lock
 	pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -4006,18 +4006,18 @@ static OSStatus	CmlSOF_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID
 		//	Stop hardware playback + capture, unmap buffers
 		if(gKextConnection != 0)
 		{
-			IOConnectCallScalarMethod(gKextConnection, kCmlSOF_StopPlayback, NULL, 0, NULL, NULL);
-			IOConnectCallScalarMethod(gKextConnection, kCmlSOF_StopCapture, NULL, 0, NULL, NULL);
+			IOConnectCallScalarMethod(gKextConnection, kIclSOF_StopPlayback, NULL, 0, NULL, NULL);
+			IOConnectCallScalarMethod(gKextConnection, kIclSOF_StopCapture, NULL, 0, NULL, NULL);
 			if(gSharedBuffer) {
 				IOConnectUnmapMemory64(gKextConnection, 0, mach_task_self(), (mach_vm_address_t)gSharedBuffer);
 				gSharedBuffer = NULL; gSharedBufferSize = 0;
 			}
 			if(gCaptureBuffer) {
-				IOConnectUnmapMemory64(gKextConnection, kCmlSOF_MemCapture, mach_task_self(), (mach_vm_address_t)gCaptureBuffer);
+				IOConnectUnmapMemory64(gKextConnection, kIclSOF_MemCapture, mach_task_self(), (mach_vm_address_t)gCaptureBuffer);
 				gCaptureBuffer = NULL; gCaptureBufferSize = 0;
 			}
 			if(gFlagsBuffer) {
-				IOConnectUnmapMemory64(gKextConnection, kCmlSOF_MemFlags, mach_task_self(), (mach_vm_address_t)gFlagsBuffer);
+				IOConnectUnmapMemory64(gKextConnection, kIclSOF_MemFlags, mach_task_self(), (mach_vm_address_t)gFlagsBuffer);
 				gFlagsBuffer = NULL; gFlagsBufferSize = 0;
 			}
 		}
@@ -4036,7 +4036,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_GetZeroTimeStamp(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, Float64* outSampleTime, UInt64* outHostTime, UInt64* outSeed)
+static OSStatus	IclSOF_GetZeroTimeStamp(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, Float64* outSampleTime, UInt64* outHostTime, UInt64* outSeed)
 {
 	//	This method returns the current zero time stamp for the device. The HAL models the timing of
 	//	a device as a series of time stamps that relate the sample time to a host time. The zero
@@ -4057,8 +4057,8 @@ static OSStatus	CmlSOF_GetZeroTimeStamp(AudioServerPlugInDriverRef inDriver, Aud
 	UInt64 theNextHostTime;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetZeroTimeStamp: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_GetZeroTimeStamp: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetZeroTimeStamp: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetZeroTimeStamp: bad device ID");
 
 	//	we need to hold the locks
 	pthread_mutex_lock(&gDevice_IOMutex);
@@ -4089,7 +4089,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_WillDoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, Boolean* outWillDo, Boolean* outWillDoInPlace)
+static OSStatus	IclSOF_WillDoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, Boolean* outWillDo, Boolean* outWillDoInPlace)
 {
 	//	This method returns whether or not the device will do a given IO operation. For this device,
 	//	we only support reading input data and writing output data.
@@ -4100,8 +4100,8 @@ static OSStatus	CmlSOF_WillDoIOOperation(AudioServerPlugInDriverRef inDriver, Au
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_WillDoIOOperation: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_WillDoIOOperation: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_WillDoIOOperation: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_WillDoIOOperation: bad device ID");
 
 	//	figure out if we support the operation
 	bool willDo = false;
@@ -4134,7 +4134,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_BeginIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo)
+static OSStatus	IclSOF_BeginIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo)
 {
 	//	This is called at the beginning of an IO operation. This device doesn't do anything, so just
 	//	check the arguments and return.
@@ -4145,14 +4145,14 @@ static OSStatus	CmlSOF_BeginIOOperation(AudioServerPlugInDriverRef inDriver, Aud
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_BeginIOOperation: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_BeginIOOperation: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_BeginIOOperation: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_BeginIOOperation: bad device ID");
 
 Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, AudioObjectID inStreamObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo, void* ioMainBuffer, void* ioSecondaryBuffer)
+static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, AudioObjectID inStreamObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo, void* ioMainBuffer, void* ioSecondaryBuffer)
 {
 	//	This is called to actuall perform a given operation. For this device, all we need to do is
 	//	clear the buffer for the ReadInput operation.
@@ -4163,30 +4163,32 @@ static OSStatus	CmlSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_DoIOOperation: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_DoIOOperation: bad device ID");
-	FailWithAction((inStreamObjectID != kObjectID_Stream_Input) && (inStreamObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_DoIOOperation: bad stream ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_DoIOOperation: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_DoIOOperation: bad device ID");
+	FailWithAction((inStreamObjectID != kObjectID_Stream_Input) && (inStreamObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_DoIOOperation: bad stream ID");
 
 	//	Handle IO operations
 	if(inOperationID == kAudioServerPlugInIOOperationReadInput)
 	{
-		//	Read from DMIC capture buffer: 4ch S32 → stereo Float32 (Linux confirmed)
+		//	Read from the capture buffer: S32 -> stereo Float32.
+		//	The Ice Lake capture format is not verified yet; ES8336 on SSP0
+		//	is expected to deliver stereo S32. Confirm with Linux hw_params
+		//	before relying on this conversion.
 		if(gCaptureBuffer != NULL && gKextConnection != 0)
 		{
-			#define kCapCh 4
+			#define kCapCh 2
 			UInt64 sampleTime = (UInt64)inIOCycleInfo->mInputTime.mSampleTime;
-			UInt32 frameOffset = (UInt32)(sampleTime % kCmlSOF_BufferFrames);
+			UInt32 frameOffset = (UInt32)(sampleTime % kIclSOF_BufferFrames);
 
 			const int32_t *src = (const int32_t *)gCaptureBuffer;
 			Float32 *dst = (Float32 *)ioMainBuffer;
-			// Base gain 32x (DMIC raw signal ~-47dBFS, reduced from 128x to avoid clipping)
-			Float32 micGain = 32.0f * gVolume_Input_Master_Value;
+			Float32 micGain = gVolume_Input_Master_Value;
 
 			for(UInt32 f = 0; f < inIOBufferFrameSize; f++)
 			{
-				UInt32 srcFrame = (frameOffset + f) % kCmlSOF_BufferFrames;
+				UInt32 srcFrame = (frameOffset + f) % kIclSOF_BufferFrames;
 				Float32 L = (Float32)src[srcFrame * kCapCh + 0] / 2147483647.0f * micGain;
-				Float32 R = L;  // mono: C1030 DMIC mics have unequal sensitivity
+				Float32 R = (Float32)src[srcFrame * kCapCh + 1] / 2147483647.0f * micGain;
 				if(L > 1.0f) L = 1.0f; if(L < -1.0f) L = -1.0f;
 				if(R > 1.0f) R = 1.0f; if(R < -1.0f) R = -1.0f;
 				dst[f * 2 + 0] = L;
@@ -4201,14 +4203,11 @@ static OSStatus	CmlSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 	else if(inOperationID == kAudioServerPlugInIOOperationWriteMix)
 	{
 		//	clamshell mute: if the kext has set the clamshell-closed
-		//	flag, zero the HAL's mix buffer before we convert it. The rest
-		//	of the pipeline is unchanged — DSP and HDA DMA keep running
-		//	against a steady DC-0 input, which lets the MAX98357A engage
-		//	its datasheet idle auto-mute and keeps the RT5682 digital path
-		//	silent too. Crucially: no SD_CTL.RUN toggling, no PCM_PARAMS
-		//	IPC, no StartIO/StopIO storm.
+		//	flag, zero the HAL's mix buffer before converting it. Keeping
+		//	the DSP/DMA untouched avoids a StopIO/StartIO storm; the
+		//	codec-side ES8336 mute path is not implemented yet.
 		if(gFlagsBuffer != NULL &&
-		   gFlagsBuffer[kCmlSOF_FlagOff_ClamshellMuted] != 0 &&
+		   gFlagsBuffer[kIclSOF_FlagOff_ClamshellMuted] != 0 &&
 		   ioMainBuffer != NULL)
 		{
 			memset(ioMainBuffer, 0,
@@ -4219,8 +4218,8 @@ static OSStatus	CmlSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 		{
 			//	Calculate position in ring buffer
 			UInt64 sampleTime = (UInt64)inIOCycleInfo->mOutputTime.mSampleTime;
-			UInt32 frameOffset = (UInt32)(sampleTime % kCmlSOF_BufferFrames);
-			UInt32 framesAvail = kCmlSOF_BufferFrames - frameOffset;
+			UInt32 frameOffset = (UInt32)(sampleTime % kIclSOF_BufferFrames);
+			UInt32 framesAvail = kIclSOF_BufferFrames - frameOffset;
 			UInt32 firstPart = (inIOBufferFrameSize <= framesAvail) ? inIOBufferFrameSize : framesAvail;
 			UInt32 secondPart = inIOBufferFrameSize - firstPart;
 
@@ -4252,9 +4251,9 @@ static OSStatus	CmlSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 			}
 
 			//	Update SPIB to tell DMA how far we've written
-			UInt32 writeEnd = ((frameOffset + inIOBufferFrameSize) % kCmlSOF_BufferFrames) * kCmlSOF_BytesPerFrame;
+			UInt32 writeEnd = ((frameOffset + inIOBufferFrameSize) % kIclSOF_BufferFrames) * kIclSOF_BytesPerFrame;
 			uint64_t spibVal = writeEnd;
-			IOConnectCallScalarMethod(gKextConnection, kCmlSOF_UpdateSPIB, &spibVal, 1, NULL, NULL);
+			IOConnectCallScalarMethod(gKextConnection, kIclSOF_UpdateSPIB, &spibVal, 1, NULL, NULL);
 		}
 	}
 
@@ -4262,7 +4261,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	CmlSOF_EndIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo)
+static OSStatus	IclSOF_EndIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo)
 {
 	//	This is called at the end of an IO operation. This device doesn't do anything, so just check
 	//	the arguments and return.
@@ -4273,8 +4272,8 @@ static OSStatus	CmlSOF_EndIOOperation(AudioServerPlugInDriverRef inDriver, Audio
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_EndIOOperation: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "CmlSOF_EndIOOperation: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_EndIOOperation: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_EndIOOperation: bad device ID");
 
 Done:
 	return theAnswer;

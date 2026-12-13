@@ -1,9 +1,9 @@
 #!/bin/bash
-# CmlSOFAudio installer for the HP Chromebook C1030 Hackintosh.
+# IclSOFAudio installer for the Infinix INBOOK X2 (Ice Lake) Hackintosh.
 #
 # Installs the CoreAudio HAL plugin AND copies the kext into your OpenCore
 # EFI/OC/Kexts folder (it mounts EFI partitions to find the one with OpenCore).
-# It never edits config.plist — you must ensure CmlSOFAudio.kext is listed
+# It never edits config.plist — you must ensure IclSOFAudio.kext is listed
 # under Kernel > Add yourself. If no EFI/OC/Kexts is found, nothing is written
 # there and you get a manual-copy hint.
 #
@@ -13,13 +13,13 @@ set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 # Locate the bundles — works for the release zip (flat) and the source tree.
-KEXT="$HERE/CmlSOFAudio.kext"
-[ -d "$KEXT" ] || KEXT="$HERE/kext/CmlSOFAudio.kext"
-PLUGIN="$HERE/CmlSOFAudioPlugin.driver"
-[ -d "$PLUGIN" ] || PLUGIN="$HERE/plugin/CmlSOFAudioPlugin.driver"
+KEXT="$HERE/IclSOFAudio.kext"
+[ -d "$KEXT" ] || KEXT="$HERE/kext/IclSOFAudio.kext"
+PLUGIN="$HERE/IclSOFAudioPlugin.driver"
+[ -d "$PLUGIN" ] || PLUGIN="$HERE/plugin/IclSOFAudioPlugin.driver"
 
 if [ ! -d "$KEXT" ] || [ ! -d "$PLUGIN" ]; then
-    echo "Error: CmlSOFAudio.kext / CmlSOFAudioPlugin.driver not found."
+    echo "Error: IclSOFAudio.kext / IclSOFAudioPlugin.driver not found."
     echo "       Build them first:  make -C kext && make -C plugin"
     exit 1
 fi
@@ -29,11 +29,12 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
-echo "=== CmlSOFAudio installer ==="
+echo "=== IclSOFAudio installer ==="
+echo "NOTE: Ice Lake audio is not implemented yet; this installs the scaffold."
 
 # --- HAL plugin (fixed path on macOS) ---
 mkdir -p /Library/Audio/Plug-Ins/HAL
-rm -rf /Library/Audio/Plug-Ins/HAL/CmlSOFAudioPlugin.driver
+rm -rf /Library/Audio/Plug-Ins/HAL/IclSOFAudioPlugin.driver
 cp -R "$PLUGIN" /Library/Audio/Plug-Ins/HAL/
 echo "[OK] plugin -> /Library/Audio/Plug-Ins/HAL/"
 
@@ -54,11 +55,11 @@ for vol in /Volumes/*; do
 done
 
 if [ -n "$OC_KEXTS" ]; then
-    rm -rf "$OC_KEXTS/CmlSOFAudio.kext"
+    rm -rf "$OC_KEXTS/IclSOFAudio.kext"
     cp -R "$KEXT" "$OC_KEXTS/"
     echo "[OK] kext   -> $OC_KEXTS/"
 else
-    echo "[!!] No EFI/OC/Kexts found — copy CmlSOFAudio.kext to your OC Kexts folder manually."
+    echo "[!!] No EFI/OC/Kexts found — copy IclSOFAudio.kext to your OC Kexts folder manually."
 fi
 
 launchctl kickstart -kp system/com.apple.audio.coreaudiod >/dev/null 2>&1 || true
@@ -66,4 +67,4 @@ echo "[OK] coreaudiod restarted"
 
 echo ""
 echo "Done. The HAL plugin is active now; reboot for the kext to load."
-echo "NOTE: make sure CmlSOFAudio.kext is listed in config.plist  Kernel > Add."
+echo "NOTE: make sure IclSOFAudio.kext is listed in config.plist  Kernel > Add."

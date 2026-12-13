@@ -1,4 +1,4 @@
-PLUGIN_NAME = CmlSOFAudioPlugin
+PLUGIN_NAME = IclSOFAudioPlugin
 BUNDLE = $(PLUGIN_NAME).driver
 
 SDKROOT = /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk
