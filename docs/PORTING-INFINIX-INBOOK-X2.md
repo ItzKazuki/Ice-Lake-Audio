@@ -1,0 +1,134 @@
+# Infinix INBOOK X2 Porting Handoff
+
+## Goal and Status
+
+Assess and, if pursued, create a separate macOS audio-driver port for the
+Infinix INBOOK X2 using the Linux SOF/ALSA implementation as the hardware
+reference. This is not a request to change the current HP Chromebook C1030
+driver's identity or silently broaden its hardware match.
+
+**Status: hardware identified; no macOS port implemented or validated.** The
+Linux report is useful evidence that the controller and an ES8336 sound card
+can initialize under Linux. It does not establish that the current C1030 kext,
+firmware, topology, or codec sequences work on this laptop.
+
+## Report and Machine
+
+Source: [Linux diagnostic report](reports/cmlsofaudio-linux-report-20261213-171008.txt),
+generated 2026-12-13. It reports Ubuntu 26.04.1, kernel `7.0.0-30-generic`,
+x86_64, and the following system identity:
+
+| Item | Reported value |
+|---|---|
+| Product | Infinix INBOOK X2 |
+| Board | `EM_IC325_200B_V1.0 20211012` |
+| CPU | Intel Core i7-1065G7 (Ice Lake generation) |
+| Audio controller | Ice Lake-LP SST, PCI `8086:34c8`, revision 30 |
+| PCI subsystem | Emdoor Digital Technology, `2782:1a21` |
+| Bound Linux driver | `sof-audio-pci-intel-icl` |
+| I2C controller of interest | Ice Lake-LP I2C #4, PCI `8086:34c5`, at `00:19.0` |
+
+The diagnostic report did not find this project's existing audio controller
+ID, `8086:02c8`.
+
+## Linux Audio Evidence
+
+- The SOF driver detects an NHLT I2S device (`I2S(4)`), `ssp_mask 0x1`, and
+  assigns MCLK ID 0 to SSP0. NHLT reports zero DMICs.
+- Linux loads `intel/sof/sof-icl.ri`, firmware version `2:2:0-57864`, and
+  `intel/sof-tplg/sof-icl-es8336-ssp0.tplg`. The firmware ABI is `3:22:1`; the
+  running kernel reports ABI `3:23:1`.
+- The machine card appears as `sof-essx8336`. ALSA exposes ES8336 device 0 for
+  playback and capture, plus HDMI playback devices 5, 6, and 7. PipeWire
+  exposes a stereo sink and source.
+- The report lists kernel module `snd_soc_sof_es8336` and the UCM profile
+  `Intel/sof-essx8336`. These are Linux implementation clues, not macOS
+  dependencies.
+- HDA codec inspection identifies Intel Icelake HDMI (`0x8086280f`). It does
+  not provide an HDA identity for the ES8336; the ES8336 identity comes from
+  the SOF machine driver/card and topology logs.
+- Optional 440 Hz playback and five-second microphone capture/playback
+  commands completed. The report asks the operator to confirm audibility but
+  contains no such confirmation. Treat audible speaker and microphone
+  functionality as **unverified by this report**.
+
+## Log Interpretation
+
+The initial boot path reports quirk mask `0x0` / SSP0, loads the SSP0 ES8336
+topology, and registers the `sof-essx8336` card. It also notes no topology PCM
+for HDMI converter 3. Later HDMI PCM6 and PCM7 parameter requests fail with
+SOF IPC error `-5`; those failures concern HDMI streams and should not be
+misattributed to ES8336 playback without a controlled test.
+
+Later log entries show an attempted quirk mask `0x1` selecting SSP1. The
+configured topology remains SSP0 and fails to connect `SSP0.OUT`, so card
+registration fails. A subsequent mask `0x80` selects SSP0 with a headphone
+GPIO quirk and the card registers again. These entries indicate experiments
+with driver quirks; they do not establish which quirk is correct for a clean,
+unchanged boot. The report also includes repeated HDMI IPC errors after that
+re-registration.
+
+## Difference from This Project
+
+| Area | Current C1030 driver | Infinix report |
+|---|---|---|
+| Platform | Intel Comet Lake | Intel Ice Lake-LP |
+| Audio PCI ID | `8086:02c8` | `8086:34c8` |
+| DSP firmware | Embedded `sof-cml.ri` | Linux loads `sof-icl.ri` |
+| Machine topology | Project-defined IPC3 pipelines | `sof-icl-es8336-ssp0.tplg` |
+| Analog codec/path | RT5682 on SSP0; MAX98357A on SSP1 | ES8336 card on SSP0 |
+| Microphone evidence | Project implements four-channel PDM DMIC | NHLT reports zero DMICs; ALSA card has capture |
+| I2C controller | Project expects `8086:02c5` | Report lists I2C #4 as `8086:34c5` |
+
+The matching SSP0 label does not mean that codec setup, clocking, firmware,
+topology, register programming, power sequencing, or GPIO polarity match. The
+project's embedded Comet Lake firmware and hand-authored IPC payloads must not
+be assumed compatible with Ice Lake.
+
+## Recommended Continuation
+
+1. **Confirm the physical routes.** On an unchanged Linux boot, test internal
+   speakers, headphone insertion/removal, built-in microphone, headset
+   microphone, and each relevant external display audio route. Record what is
+   audibly verified, not only whether a command returned successfully.
+2. **Collect the Linux reference state.** Save exact kernel/package versions,
+   codec identity and I2C address, ACPI/NHLT tables, UCM configuration, mixer
+   controls before/after route changes, and focused SOF/ASoC logs. Determine
+   what the `0x80` headphone-GPIO quirk changes and reproduce tests without
+   experimental overrides.
+3. **Trace the upstream implementation.** Inspect the matching Linux Ice Lake
+   SOF platform code and ES8336 machine driver/topology. Document DSP boot,
+   IPC version and payloads, SSP clock/frame configuration, codec I2C setup,
+   jack GPIO/interrupt handling, and suspend/resume behavior. Verify firmware
+   licensing and provenance before redistribution.
+4. **Establish macOS feasibility.** Identify the macOS/OpenCore version,
+   supported IOKit PCI matching and BAR layout for this device, interrupt and
+   DMA requirements, and whether macOS can safely own the DSP. A Linux driver
+   working does not answer these platform questions.
+5. **Keep the port isolated.** Prefer a separate Ice Lake device personality,
+   firmware/topology assets, and codec implementation or a separate project
+   target. Do not broaden the C1030 PCI match or reuse CML-only data until the
+   hardware-specific path has been proven.
+6. **Validate in stages.** First prove safe PCI/DSP discovery and firmware
+   boot; next prove a minimal SSP0 playback stream; then add capture, jack
+   detection, HDMI (if in scope), and power management. Keep failure recovery
+   and a clear uninstall path for every hardware test.
+
+## Evidence Needed Before Claiming Support
+
+- Reproducible clean-boot playback and capture with human-confirmed audio.
+- Exact ES8336 bus/address and register initialization sequence, with Linux
+  source/version references.
+- Confirmed SSP0 parameters and DSP topology/pipeline details for the working
+  routes.
+- Stable route behavior across speaker/headphone changes, repeated starts,
+  and suspend/resume.
+- macOS logs and tests on the actual Infinix hardware; Linux success alone is
+  not macOS compatibility evidence.
+
+## Handling the Report
+
+The report contains hostname, board/BIOS details, hardware identifiers, and
+long kernel logs. Keep the full diagnostic artifact private unless its owner
+intends to publish those details. Use this handoff as the shareable summary,
+and redact identifying data from any public copy of the raw report.

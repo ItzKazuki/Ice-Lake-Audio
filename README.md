@@ -122,6 +122,31 @@ project currently matches the Comet Lake controller PCI ID `8086:02c8` and uses
 Comet Lake SOF firmware; a different controller/platform needs a proper port,
 and matching a PCI ID alone is not sufficient.
 
+## Porting Status: Infinix INBOOK X2
+
+A Linux diagnostic report for an Infinix INBOOK X2 (board `EM_IC325_200B_V1.0`,
+Intel Core i7-1065G7) identifies an Ice Lake-LP audio controller, PCI
+`8086:34c8`, bound to `sof-audio-pci-intel-icl`. Linux loads SOF firmware
+`sof-icl.ri` and topology `sof-icl-es8336-ssp0.tplg`; the detected machine card
+is `sof-essx8336`, with ES8336 playback/capture on SSP0. This is different from
+the C1030 target described above: this project matches Comet Lake `8086:02c8`,
+embeds `sof-cml.ri`, and implements MAX98357A/RT5682/DMIC paths. The Infinix is
+therefore a separate port, not a PCI-ID-only compatibility change.
+
+The report shows ALSA playback and capture endpoints and PipeWire sink/source
+objects. Its optional playback and recording commands completed, but the report
+does not record whether the user actually heard the tone or recording. HDMI
+PCM6/7 attempts generated SOF IPC errors. A later test forcing SSP1 failed while
+loading the SSP0 topology; a subsequent SSP0 plus headphone-GPIO quirk loaded
+the card again. Treat those as diagnostic experiments, not proof that all
+routes work or that the forced quirks are a final configuration.
+
+See [the Infinix porting handoff](docs/PORTING-INFINIX-INBOOK-X2.md) for the
+evidence summary, known unknowns, and a staged continuation plan. The source
+report is [here](docs/reports/cmlsofaudio-linux-report-20261213-171008.txt);
+it contains machine identifiers and extensive kernel logs, so review it before
+sharing publicly.
+
 ## Credits
 
 - **Sound Open Firmware (SOF)** — the DSP firmware (`sof-cml.ri`), © Intel, BSD-3-Clause.
