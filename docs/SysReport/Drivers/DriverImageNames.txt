@@ -1,0 +1,35 @@
+AMI USB Driver
+AMI NTFS Driver
+TPM Driver
+Serial ATA Controller Initialization Driver
+PCI Serial Driver
+Generic Disk I/O Driver
+Partition Driver(MBR/GPT/El Torito)
+Integrated Touch Driver
+Ami HID keyboard Driver
+Ami HID Absolute Pointer
+Ami HID Simple Pointer
+FAT File System Driver
+AMI SDIO Driver
+ASIX AX88179 Ethernet Driver 2.9.0
+ASIX AX88772B Ethernet Driver 2.8.0 beta2
+Realtek UEFI UNDI Driver
+ARP Network Service Driver
+Simple Network Protocol Driver
+MNP Network Service Driver
+UEFI PXE Base Code Driver
+IpSec Driver
+TCP Network Service Driver
+UEFI HTTP Boot Driver
+HttpDxe
+DNS Network Service Driver
+DHCP Protocol Driver
+IP4 Network Service Driver
+MTFTP4 Network Service
+UDP Network Service Driver
+DHCP6 Protocol Driver
+IP6 Network Service Driver
+MTFTP6 Network Service Driver
+UDP6 Network Service Driver
+Intel(R) GOP Driver [14.0.1036]
+APFS
