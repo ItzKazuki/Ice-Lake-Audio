@@ -342,8 +342,9 @@ fail:
 // ==================== I2C + platform codec ====================
 
 bool IclSOFAudioDevice::initI2C() {
-    // Find the platform LPSS I2C4 controller (Ice Lake: 8086:34c5).
-    // The ES8336 codec is expected on this bus; confirm in Linux/ACPI.
+    // Find the platform LPSS I2C controller that hosts the ES8336 codec.
+    // Infinix INBOOK X2 (ICL): I2C2 = 8086:34ea (00:15.2), addr 0x19
+    // (confirmed from Linux i2c-ESSX8326:00 and ACPI DSDT I2C2/ESSX).
     if (!i2cPciDevice) {
         OSDictionary *match = IOService::serviceMatching("IOPCIDevice");
         OSIterator *iter = IOService::getMatchingServices(match);
@@ -394,12 +395,14 @@ bool IclSOFAudioDevice::initI2C() {
     wr32(i2cBase, DW_IC_ENABLE, 0);
     for (int t = 0; t < 100; t++) { if (!(rd32(i2cBase, DW_IC_ENABLE_STATUS) & 1)) break; IODelay(100); }
 
-    // Configure: fast mode (400kHz), master, 7-bit addr, restart enable
-    wr32(i2cBase, DW_IC_CON, 0x65);
-    // Fast mode SCL timing (for ~120MHz LPSS clock)
-    wr32(i2cBase, DW_IC_FS_SCL_HCNT, 0x003C);
-    wr32(i2cBase, DW_IC_FS_SCL_LCNT, 0x0082);
-    // Target address: ES8336 (board-dependent, see SOFAUDIO_CODEC_I2C_ADDR)
+    // Configure: standard mode (100kHz), master, 7-bit addr, restart enable.
+    // Use standard mode to match typical LPSS/ACPI codec bring-up and to be
+    // conservative until the I2C timing is measured on this machine.
+    wr32(i2cBase, DW_IC_CON, 0x63);  // master, standard speed, 7-bit, restart
+    // Standard mode SCL timing (conservative defaults for ~100MHz LPSS clock).
+    wr32(i2cBase, DW_IC_SS_SCL_HCNT, 0x190);
+    wr32(i2cBase, DW_IC_SS_SCL_LCNT, 0x1D6);
+    // Target address: ES8336 (confirmed 0x19 on this target).
     wr32(i2cBase, DW_IC_TAR, SOFAUDIO_CODEC_I2C_ADDR);
     // Disable all interrupts
     wr32(i2cBase, DW_IC_INTR_MASK, 0);
@@ -417,19 +420,17 @@ bool IclSOFAudioDevice::initI2C() {
     return true;
 }
 
-bool IclSOFAudioDevice::i2cWrite16(UInt16 reg, UInt16 val) {
+bool IclSOFAudioDevice::i2cWrite8(UInt8 reg, UInt8 val) {
     if (!i2cBase) return false;
     // Clear any pending errors
     rd32(i2cBase, DW_IC_CLR_TX_ABRT);
     rd32(i2cBase, DW_IC_CLR_INTR);
 
-    // Write 4 bytes: reg_hi, reg_lo, val_hi, val_lo
-    UInt8 bytes[4] = { (UInt8)(reg >> 8), (UInt8)(reg & 0xFF),
-                       (UInt8)(val >> 8), (UInt8)(val & 0xFF) };
-    for (int i = 0; i < 4; i++) {
+    // Write 2 bytes: reg, val (STOP on last byte)
+    UInt8 bytes[2] = { reg, val };
+    for (int i = 0; i < 2; i++) {
         UInt32 cmd = bytes[i];
-        if (i == 3) cmd |= DW_IC_DATA_CMD_STOP;
-        // Wait for TX FIFO not full
+        if (i == 1) cmd |= DW_IC_DATA_CMD_STOP;
         for (int t = 0; t < 1000; t++) { if (rd32(i2cBase, DW_IC_STATUS) & DW_IC_STATUS_TFNF) break; IODelay(10); }
         wr32(i2cBase, DW_IC_DATA_CMD, cmd);
     }
@@ -441,37 +442,33 @@ bool IclSOFAudioDevice::i2cWrite16(UInt16 reg, UInt16 val) {
     return ok;
 }
 
-UInt16 IclSOFAudioDevice::i2cRead16(UInt16 reg) {
-    if (!i2cBase) return 0;
+UInt8 IclSOFAudioDevice::i2cRead8(UInt8 reg) {
+    if (!i2cBase) return 0xFF;
     rd32(i2cBase, DW_IC_CLR_TX_ABRT);
     rd32(i2cBase, DW_IC_CLR_INTR);
 
-    // Drain any stale RX FIFO data (prevents stale reads after write bursts)
+    // Drain any stale RX FIFO data
     for (int d = 0; d < 16 && rd32(i2cBase, DW_IC_RXFLR) > 0; d++)
         rd32(i2cBase, DW_IC_DATA_CMD);
 
     // Wait for bus idle (TX FIFO empty + bus not busy)
     for (int t = 0; t < 1000; t++) { if (rd32(i2cBase, DW_IC_STATUS) & DW_IC_STATUS_TFE) break; IODelay(10); }
 
-    // Write register address (2 bytes), then read 2 bytes
-    UInt8 addr[2] = { (UInt8)(reg >> 8), (UInt8)(reg & 0xFF) };
-    for (int i = 0; i < 2; i++) {
-        for (int t = 0; t < 1000; t++) { if (rd32(i2cBase, DW_IC_STATUS) & DW_IC_STATUS_TFNF) break; IODelay(10); }
-        wr32(i2cBase, DW_IC_DATA_CMD, addr[i]);
-    }
-    // Issue 2 read commands: first with RESTART, last with STOP
+    // Write register address, then issue one read command (RESTART+STOP)
     for (int t = 0; t < 1000; t++) { if (rd32(i2cBase, DW_IC_STATUS) & DW_IC_STATUS_TFNF) break; IODelay(10); }
-    wr32(i2cBase, DW_IC_DATA_CMD, DW_IC_DATA_CMD_READ | DW_IC_DATA_CMD_RESTART);
+    wr32(i2cBase, DW_IC_DATA_CMD, reg);
     for (int t = 0; t < 1000; t++) { if (rd32(i2cBase, DW_IC_STATUS) & DW_IC_STATUS_TFNF) break; IODelay(10); }
-    wr32(i2cBase, DW_IC_DATA_CMD, DW_IC_DATA_CMD_READ | DW_IC_DATA_CMD_STOP);
+    wr32(i2cBase, DW_IC_DATA_CMD, DW_IC_DATA_CMD_READ | DW_IC_DATA_CMD_RESTART | DW_IC_DATA_CMD_STOP);
 
-    // Read 2 bytes from RX FIFO
-    UInt8 hi = 0, lo = 0;
     for (int t = 0; t < 1000; t++) { if (rd32(i2cBase, DW_IC_RXFLR) > 0) break; IODelay(10); }
-    hi = (UInt8)rd32(i2cBase, DW_IC_DATA_CMD);
-    for (int t = 0; t < 1000; t++) { if (rd32(i2cBase, DW_IC_RXFLR) > 0) break; IODelay(10); }
-    lo = (UInt8)rd32(i2cBase, DW_IC_DATA_CMD);
-    return ((UInt16)hi << 8) | lo;
+    return (UInt8)rd32(i2cBase, DW_IC_DATA_CMD);
+}
+
+bool IclSOFAudioDevice::i2cUpdate8(UInt8 reg, UInt8 mask, UInt8 val) {
+    UInt8 cur = i2cRead8(reg);
+    UInt8 next = (cur & ~mask) | (val & mask);
+    if (next == cur) return true;
+    return i2cWrite8(reg, next);
 }
 
 bool IclSOFAudioDevice::initCodec() {
@@ -481,12 +478,143 @@ bool IclSOFAudioDevice::initCodec() {
 bool IclSOFAudioDevice::initES8336() {
     if (!initI2C()) return false;
 
-    // Do not reuse any Comet Lake (RT5682) register sequence here. ES8336
-    // register initialization, routing, and jack handling must be ported from
-    // the Linux es8336.c + sof_es8336.c path after the board's I2C address,
-    // GPIO resources, and topology are captured on the target machine.
-    setProperty("Codec", "ES8336: I2C ready; register init pending");
-    return false;
+    // Probe codec identity/state over I2C (8-bit reg / 8-bit val).
+    // Target confirmed: ESSX8326 at 0x19 on I2C2 (8086:34ea). The Linux
+    // regmap snapshot (reports/.../i2c/regmap-i2c-ESSX8326-00.txt) shows
+    // reg 0x00=0x80, 0x01=0x7f, 0x4d=0x08 when the codec is active.
+    UInt8 r00 = i2cRead8(0x00);
+    UInt8 r01 = i2cRead8(0x01);
+    UInt8 r4d = i2cRead8(0x4D);
+    UInt8 r53 = i2cRead8(0x53);
+    char probe[128];
+    snprintf(probe, sizeof(probe),
+             "probe reg00=0x%02x reg01=0x%02x reg4d=0x%02x reg53=0x%02x",
+             r00, r01, r4d, r53);
+    setProperty("Codec-Probe", probe);
+    IOLog("IclSOFAudio: ES8336 %s\n", probe);
+
+    // Basic sanity: on this board the codec responds with non-0xff values and
+    // reg 0x00 reads 0x80 when present. Abort if the bus is floating.
+    if (r00 == 0xFF && r01 == 0xFF) {
+        setProperty("Codec", "ES8336: I2C probe failed (no device)");
+        return false;
+    }
+
+    // ---------------------------------------------------------------------
+    // ES8336 register initialization (step 1: codec bring-up).
+    //
+    // Values are based on the Linux "known good" regmap captured on this exact
+    // machine while audio was working (reports/icl-target-data-20261214-125132/
+    // i2c/regmap-i2c-ESSX8326-00.txt, Ubuntu 26.04, sof-essx8336, quirk 0x80).
+    //
+    // Format/routing assumptions (match SOF topology sof-icl-es8336-ssp0.tplg):
+    //   - SSP0 I2S, 48 kHz, 2ch, 32-bit slot; codec is BCLK/LRCK consumer.
+    //   - Speaker path enabled; headphone path present (GPIO-controlled amp).
+    //
+    // NOTE: This is a conservative "apply known-good state" init. It does not
+    // yet implement full jack detection or dynamic volume/mute callbacks.
+    // Amp GPIOs (speaker line 145 / headphone line 130, active-low, ICL GPIO)
+    // are not toggled here yet; BIOS/Linux state may leave them enabled.
+    // ---------------------------------------------------------------------
+
+    // Reset / power-up sequencing (mirrors common es8316/8336 bring-up order).
+    i2cWrite8(0x00, 0x3F); // CSM_POWER_ON1: power on
+    IOSleep(10);
+    i2cWrite8(0x00, 0x00);
+    i2cWrite8(0x00, 0x0F);
+    // MCLK from external source (I2S MCLK provided by SoC/SSP, 19.2MHz per tplg)
+    i2cWrite8(0x01, 0x7F); // CSM_POWER_ON2 / clk manager (known-good)
+    i2cWrite8(0x02, 0x00);
+    // Clock dividers (known-good for 48kHz, MCLK 19.2MHz)
+    i2cWrite8(0x03, 0x05);
+    i2cWrite8(0x04, 0xE9);
+    i2cWrite8(0x05, 0x04);
+    i2cWrite8(0x06, 0x0F);
+    i2cWrite8(0x07, 0x6D);
+    i2cWrite8(0x08, 0x4A);
+    i2cWrite8(0x09, 0x0A);
+    i2cWrite8(0x0A, 0x1F);
+    i2cWrite8(0x0B, 0x1F);
+    i2cWrite8(0x0C, 0x89); // I2S format (known-good)
+    i2cWrite8(0x0D, 0x03);
+    i2cWrite8(0x0E, 0x00);
+    i2cWrite8(0x0F, 0xFF);
+
+    // SDP / ADC-DAC format & volume (known-good)
+    i2cWrite8(0x10, 0xC4);
+    i2cWrite8(0x11, 0x81);
+    i2cWrite8(0x12, 0x00);
+    i2cWrite8(0x13, 0x00);
+    i2cWrite8(0x14, 0x00);
+    i2cWrite8(0x15, 0x0F);
+    i2cWrite8(0x16, 0x00);
+    i2cWrite8(0x17, 0x40);
+
+    // Digital/analog path (known-good)
+    i2cWrite8(0x18, 0x3E);
+    i2cWrite8(0x19, 0xF0);
+    i2cWrite8(0x1A, 0x00);
+    i2cWrite8(0x1B, 0xD0);
+    i2cWrite8(0x1C, 0x7F);
+    i2cWrite8(0x1D, 0x0A);
+    i2cWrite8(0x1E, 0x88);
+    i2cWrite8(0x1F, 0x88);
+    i2cWrite8(0x20, 0x88);
+    i2cWrite8(0x21, 0x88);
+    i2cWrite8(0x22, 0x03);
+    i2cWrite8(0x23, 0x14);
+    i2cWrite8(0x24, 0xA1);
+    i2cWrite8(0x25, 0x99);
+    i2cWrite8(0x26, 0xC4);
+    i2cWrite8(0x27, 0x77);
+    i2cWrite8(0x28, 0x33);
+    i2cWrite8(0x29, 0x22);
+    i2cWrite8(0x2A, 0x44);
+    i2cWrite8(0x2B, 0x66);
+    i2cWrite8(0x2C, 0xBB);
+    i2cWrite8(0x2D, 0xBB);
+
+    // ADC/DAC/power control (known-good)
+    i2cWrite8(0x2E, 0x00);
+    i2cWrite8(0x2F, 0x00);
+    i2cWrite8(0x30, 0x00);
+    i2cWrite8(0x31, 0x00);
+    i2cWrite8(0x32, 0x00);
+    i2cWrite8(0x33, 0x00);
+    i2cWrite8(0x34, 0x2C);
+    i2cWrite8(0x35, 0x0C);
+
+    // Analog output / mixer / charge pump (known-good)
+    i2cWrite8(0x4A, 0x8C);
+    i2cWrite8(0x4D, 0x08);
+    i2cWrite8(0x4F, 0x15);
+    i2cWrite8(0x50, 0x97);
+    i2cWrite8(0x55, 0xAA);
+    i2cWrite8(0x56, 0xD9);
+    i2cWrite8(0x57, 0x95);
+    i2cWrite8(0x58, 0x08);
+    i2cWrite8(0x5A, 0x90);
+
+    // Unmute / run state as in known-good snapshot
+    i2cWrite8(0x00, 0x80);
+
+    // Read back a few key registers for diagnostics.
+    UInt8 p00 = i2cRead8(0x00);
+    UInt8 p0c = i2cRead8(0x0C);
+    UInt8 p10 = i2cRead8(0x10);
+    UInt8 p2d = i2cRead8(0x2D);
+    UInt8 p4d = i2cRead8(0x4D);
+    char done[128];
+    snprintf(done, sizeof(done),
+             "ES8336: init applied (r00=0x%02x r0c=0x%02x r10=0x%02x r2d=0x%02x r4d=0x%02x)",
+             p00, p0c, p10, p2d, p4d);
+    setProperty("Codec", done);
+    IOLog("IclSOFAudio: %s\n", done);
+
+    // NOTE: Speaker/headphone amp GPIOs (see summary) are platform GPIOs and
+    // are not driven here yet. Without asserting them (active-low), analog
+    // output may remain muted even with correct codec registers.
+    return true;
 }
 
 // ==================== DSP Init (called from start and wake) ====================

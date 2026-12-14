@@ -3,3 +3,4 @@
 *.kext/
 *.driver/
 build/
+reports/*

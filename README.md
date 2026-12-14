@@ -5,10 +5,11 @@ targets the machine's Intel **SOF** (Sound Open Firmware) audio DSP and its
 **ES8336** codec on SSP0.
 
 > ⚠️ **Experimental / work in progress — no audio yet.** PCI matching, SOF
-> firmware boot, and LPSS I2C4 bring-up are implemented but have not been
-> validated on this unit. ES8336 initialization, routing, jack detection, and
-> the DSP audio graph are not implemented, so playback and capture return
-> `kIOReturnUnsupported`. This is an unofficial driver for unofficial
+> firmware boot, and LPSS I2C2 (ESSX8326 @ 0x19) bring-up are implemented but
+> have not been validated on this unit. A first-pass ES8336 register init
+> (known-good values) is in place, but amp GPIO control, jack detection, and the
+> DSP audio graph/topology are not implemented, so playback and capture still
+> return `kIOReturnUnsupported`. This is an unofficial driver for unofficial
 > (Hackintosh) macOS installs, not affiliated with Apple, Intel, Infinix, or the
 > SOF project. Use at your own risk.
 
@@ -17,8 +18,8 @@ targets the machine's Intel **SOF** (Sound Open Firmware) audio DSP and its
 | Area | State |
 |------|-------|
 | PCI match (`8086:34c8`) and DSP firmware boot | Implemented in code; **not yet validated on this unit** |
-| I2C4 (`8086:34c5`) controller bring-up | Implemented; codec address not yet confirmed |
-| ES8336 register init / routing / jack detect | **Not implemented** |
+| I2C2 (`8086:34ea`, `00:15.2`) controller bring-up + ES8336 probe (`0x19`) | Implemented in code (address/bus confirmed from ACPI/Linux report); **not yet validated on macOS** |
+| ES8336 register init / routing / jack detect | **Partial** (first-pass known-good register init + probe; no amp GPIO/jack detect/volume hooks yet) |
 | ICL topology (component/pipeline/PCM IDs, SSP0 DAI_CONFIG) | Decoded offline; **no IPC graph built yet** |
 | Playback | Returns `kIOReturnUnsupported` |
 | Capture | Returns `kIOReturnUnsupported` |
@@ -60,8 +61,9 @@ boot), running as root via `sudo`.
 | Audio PCI function | `00:1f.3`, `8086:34c8` (Ice Lake-LP Smart Sound Technology Audio Controller), rev 30 |
 | Subsystem | `2782:1a21` (Emdoor Digital Technology) |
 | Bound Linux driver | `sof-audio-pci-intel-icl` |
-| Codec I2C controller | `00:19.0`, `8086:34c5` (Ice Lake-LP Serial IO I2C #4), rev 30 |
-| Analog codec | ES8336 on I2C4 + SSP0 (I2S); Linux machine driver `snd_soc_sof_es8336` |
+| Codec I2C controller | `00:15.2`, `8086:34ea` (Ice Lake-LP Serial IO I2C #2 / `i2c_designware.2`), rev 30 |
+| Codec I2C address / ACPI HID | `0x19` (7-bit), `ESSX8326` on `\_SB.PCI0.I2C2` (confirmed by Linux i2c + ACPI DSDT) |
+| Analog codec | ES8336 on I2C2 + SSP0 (I2S); Linux machine driver `snd_soc_sof_es8336` |
 | Other LPSS controllers present | I2C #0-#3 at `00:15.0`-`00:15.3` (`34e8`-`34eb`), I2C #5 at `00:19.1` (`34c6`), SPI #1 at `00:1e.3` (`34ab`) |
 | SMBus / SPI | `00:1f.4` (`34a3`) / `00:1f.5` (`34a4`) |
 | HDMI codec | Intel Icelake HDMI, Vendor Id `0x8086280f`, Subsystem Id `0x80860101`, HDA codec address 2 |
@@ -140,10 +142,10 @@ from other Ice Lake laptops.
 
 | Item | Current state |
 |---|---|
-| ES8336 7-bit I2C address | Code uses placeholder `0x10`; real address pending ACPI/I2C data |
-| ES8336 register init / routing sequence | Not implemented; per Linux `es8316.c` the codec uses 8-bit register addresses and 8-bit data |
-| Speaker-enable GPIO and amplifier sequencing | Not known; must come from ACPI `_DSD` / `GpioIo` |
-| Headphone detect GPIO (or codec-internal detection) and polarity | Not known; `/proc/interrupts` and ACPI pending |
+| ES8336 7-bit I2C address | Confirmed `0x19` (I2C2, `ESSX8326`); code updated |
+| ES8336 register init / routing sequence | Not implemented; per Linux `es8316.c` the codec uses 8-bit register addresses and 8-bit data (Linux regmap snapshot available in `reports/icl-target-data-20261214-125132/i2c/regmap-i2c-ESSX8326-00.txt`) |
+| Speaker / headphone amp GPIO (ACPI) | ACPI `_CRS` exposes 3 GpioIo + 1 GpioInt (pin indices 0) for `ESSX8326` on `I2C2`; Linux reports GPIO lines `speakers-enable`=145 and `headphone-enable`=130 (active-low) — exact ACPI-pin-to-line mapping still to be confirmed |
+| Headphone detect / jack event | GpioInt present in ACPI (`ESSX8326`); polarity/behavior not yet confirmed |
 | Capture channel map | Topology fixes 2ch/48 kHz; which channel carries the internal mic is unverified |
 | DSP BARs, MSI capability, register offsets | Not captured yet |
 | Kext/plugin behaviour on macOS 15 | No validation recorded in this repository |
@@ -157,9 +159,10 @@ until it lands here, these rows stay unknown.
 Two components, mirroring how CoreAudio expects a driver to be layered:
 
 - **`kext/`** — `IclSOFAudio.kext`, a kernel driver (IOKit/IOService). Boots the
-  SOF DSP, loads `sof-icl.ri` (embedded at build time), brings up LPSS I2C4, and
-  publishes shared buffers to the HAL plugin over an `IOUserClient`. Playback and
-  capture are explicit stubs until the ICL topology is ported.
+  SOF DSP, loads `sof-icl.ri` (embedded at build time), brings up the LPSS I2C
+  controller for the codec, and publishes shared buffers to the HAL plugin over
+  an `IOUserClient`. Playback and capture are explicit stubs until the ICL
+  topology is ported.
 - **`plugin/`** — `IclSOFAudioPlugin.driver`, a CoreAudio **AudioServerPlugIn**
   (HAL plugin, user space) derived from Apple's *NullAudio* sample. It exposes
   the device to CoreAudio and talks to the kext over an `IOUserClient` and shared

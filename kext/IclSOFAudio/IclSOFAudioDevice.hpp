@@ -158,8 +158,10 @@ private:
     IOMemoryMap *i2cBarMap;
     volatile UInt8 *i2cBase;
     bool initI2C();
-    bool i2cWrite16(UInt16 reg, UInt16 val);
-    UInt16 i2cRead16(UInt16 reg);
+    // ES8336 uses 8-bit register addresses and 8-bit values.
+    bool i2cWrite8(UInt8 reg, UInt8 val);
+    UInt8 i2cRead8(UInt8 reg);
+    bool i2cUpdate8(UInt8 reg, UInt8 mask, UInt8 val);
     bool initCodec();
     bool initES8336();
 
