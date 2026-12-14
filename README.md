@@ -240,20 +240,24 @@ The short version; details and acceptance criteria are in
 ## Linux hardware diagnostics
 
 To collect the information needed to continue the port, boot Linux on the
-laptop (or a recent live USB) and run the read-only collector as root:
+laptop (or a recent live USB) and run the state collector as root:
 
 ```sh
 sudo bash scripts/collect-target-data.sh
 ```
 
-It writes a timestamped directory with ACPI tables, I2C/GPIO/ALSA state,
-firmware hashes, and audio logs; `--trace` adds an I2C transfer trace during a
-test tone. [`docs/TARGET-DATA-COLLECTION.md`](docs/TARGET-DATA-COLLECTION.md)
-explains what each artifact is used for.
+It checks for optional diagnostic tools first and lists any missing packages
+in `deps.txt`; add `--install` to be asked before installing them (or
+`--install --yes` for an unattended run). It writes a timestamped directory
+with ACPI tables, I2C/GPIO/ALSA state, firmware hashes, and audio logs;
+`--trace` adds an I2C transfer trace during a test tone.
+[`docs/TARGET-DATA-COLLECTION.md`](docs/TARGET-DATA-COLLECTION.md) explains
+what each artifact is used for.
 
 `scripts/check-linux-audio.sh` remains available for a human-readable overview
-report. Neither script installs drivers, changes the mixer, or uploads data.
-Review both artifacts for system details before sharing them.
+report. Neither script installs drivers, changes the mixer, or uploads data,
+and the collector only installs optional diagnostic packages when explicitly
+asked to. Review both artifacts for system details before sharing them.
 
 ## Credits
 

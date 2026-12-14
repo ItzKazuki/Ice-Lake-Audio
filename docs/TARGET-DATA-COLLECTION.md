@@ -126,16 +126,31 @@ sudo bash scripts/collect-target-data.sh
 sudo bash scripts/collect-target-data.sh --trace
 # also scan I2C bus 4 (read-byte probes; sysfs already reveals the address):
 sudo bash scripts/collect-target-data.sh --probe
+
+# list missing optional tools and ask before installing their packages:
+sudo bash scripts/collect-target-data.sh --install
+# unattended variant (installs without the confirmation prompt):
+sudo bash scripts/collect-target-data.sh --install --yes
+# strictly read-only: report missing tools but never offer to install:
+sudo bash scripts/collect-target-data.sh --no-install
 ```
 
-The script only reads state; it does not program the codec, change the mixer, or
-install anything. `--trace` temporarily records the `i2c` ftrace subsystem while
-it plays a short tone through the default output, then stops.
+The script only reads hardware state; it does not program the codec or change
+the mixer. At startup it checks the optional tools (`acpidump`, `iasl`,
+`i2cdetect`, `gpioinfo`, the ALSA utilities, and `trace-cmd`) and writes the
+result to `deps.txt`. By default it reports any missing packages and continues.
+With `--install` it shows the exact command for the detected package manager
+(apt, dnf, pacman, zypper, or apk) and installs only after a `yes`
+confirmation; `--yes` skips that prompt for unattended runs.
+
+`--trace` temporarily records the `i2c` ftrace subsystem while it plays a short
+tone through the default output, then stops.
 
 Result layout (directory named `icl-target-data-<timestamp>`):
 
 ```
 summary.txt                 machine-readable digest and next steps
+deps.txt                    detected package manager, missing tools/packages, install result
 system.txt                  uname, os-release, DMI, lspci -nnk/-vv, lsmod
 dmesg.txt                   full dmesg and filtered audio lines
 acpi/*                      raw ACPI tables copied from /sys/firmware/acpi/tables
@@ -178,9 +193,13 @@ optional tools are missing.
 What differs on a live image:
 
 - `trace-cmd`, `acpica-tools`, `i2c-tools`, and `gpiod` are often not installed.
-  The script records `[skipped]` for those parts, and `--trace` falls back to
-  the kernel tracing files directly (`/sys/kernel/tracing` or
+  At startup the script prints the missing packages and saves them to
+  `deps.txt`; it records `[skipped]` for those parts and continues. `--trace`
+  falls back to the kernel tracing files directly (`/sys/kernel/tracing` or
   `/sys/kernel/debug/tracing`), so an I2C trace is still captured.
+- Run with `--install` to be asked before installing the missing packages, or
+  `--install --yes` to install them without a prompt. Use `--no-install` to
+  keep the run strictly read-only.
 - Raw ACPI tables are copied from `/sys/firmware/acpi/tables` without any
   tooling. Disassembly can happen later, for example on macOS with
   `brew install acpica` followed by `iasl -d DSDT SSDT1 ...`.
@@ -196,7 +215,8 @@ What differs on a live image:
   repeated on the installed system.
 
 Installing the missing tools inside the live session is possible when network
-access exists, but nothing persists after reboot:
+access exists, but nothing persists after reboot. `--install` runs the
+equivalent of the following commands after confirmation (on Debian/Ubuntu):
 
 ```sh
 sudo apt-get update

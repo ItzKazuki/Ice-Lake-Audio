@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
 #
-# Read-only target data collector for the Infinix INBOOK X2 (Ice Lake,
+# Target data collector for the Infinix INBOOK X2 (Ice Lake,
 # ES8336 on SSP0). Run this on the laptop from Linux, as root:
 #
-#   sudo bash scripts/collect-target-data.sh [--probe] [--trace] [outdir]
+#   sudo bash scripts/collect-target-data.sh [--probe] [--trace]
+#        [--install [--yes]] [--no-install] [outdir]
 #
-# --probe  additionally scan I2C bus 4 (SMBus read-byte probes).
-# --trace  record i2c traffic during a short test tone (trace-cmd if present,
-#          otherwise the kernel ftrace files directly, which works on a live
-#          image where trace-cmd is not installed).
+# --probe       additionally scan I2C bus 4 (SMBus read-byte probes).
+# --trace       record i2c traffic during a short test tone (trace-cmd if
+#               present, otherwise the kernel ftrace files directly, which
+#               works on a live image where trace-cmd is not installed).
+# --install     list missing optional tools and ask before installing their
+#               packages with the system package manager.
+# --yes         skip the install confirmation prompt (use with --install for
+#               unattended runs); installs only the missing packages.
+# --no-install  only report missing tools; never offer to install anything.
 #
-# The script never writes to the codec, never changes the mixer, and never
-# installs packages. Everything it gathers is written under <outdir>.
+# By default the script reports missing tools and continues; it installs
+# nothing unless --install is given and the prompt is answered "yes" (or
+# --yes is used). It never writes to the codec and never changes the mixer.
+# Everything it gathers is written under <outdir>.
 #
 # The output contains ACPI tables and machine identifiers. Keep it private
 # unless it has been redacted.
@@ -21,6 +29,8 @@ umask 077
 
 PROBE=0
 TRACE=0
+INSTALL=0
+ASSUME_YES=0
 OUT=""
 OUT_GIVEN=0
 
@@ -33,6 +43,9 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --probe) PROBE=1; shift ;;
         --trace) TRACE=1; shift ;;
+        --install) INSTALL=1; shift ;;
+        --yes|-y) INSTALL=1; ASSUME_YES=1; shift ;;
+        --no-install) INSTALL=0; ASSUME_YES=0; shift ;;
         -h|--help) usage 0 ;;
         --*) printf 'Unknown option: %s\n' "$1" >&2; usage 2 ;;
         *)
@@ -112,6 +125,314 @@ append_tool() {
         append_text "$file" "[skipped] $tool is not installed"
     fi
 }
+
+# --- dependency check -----------------------------------------------------
+# Optional tools are missing on many live images. Report them up front and
+# install packages only when the caller asks with --install (plus an explicit
+# confirmation, unless --yes was given).
+PM=""
+MISSING_PACKAGES=()
+MISSING_PACKAGE_TOOLS=()
+MISSING_UNMANAGED=()
+DEPS_STATUS="not checked"
+INSTALLED_PACKAGES=""
+
+detect_pm() {
+    if have apt-get; then
+        PM=apt
+    elif have dnf; then
+        PM=dnf
+    elif have pacman; then
+        PM=pacman
+    elif have zypper; then
+        PM=zypper
+    elif have apk; then
+        PM=apk
+    else
+        PM=""
+    fi
+}
+
+# pkg_for <tool> -> package name for the detected package manager
+pkg_for() {
+    case "$PM:$1" in
+        apt:acpidump|apt:iasl) printf 'acpica-tools' ;;
+        apt:i2cdetect) printf 'i2c-tools' ;;
+        apt:gpioinfo) printf 'gpiod' ;;
+        apt:aplay|apt:arecord|apt:amixer|apt:alsaucm|apt:speaker-test) printf 'alsa-utils' ;;
+        apt:trace-cmd) printf 'trace-cmd' ;;
+        apt:lspci) printf 'pciutils' ;;
+        apt:lsmod|apt:modinfo) printf 'kmod' ;;
+        apt:sha256sum|apt:timeout) printf 'coreutils' ;;
+        apt:dmesg) printf 'util-linux' ;;
+
+        dnf:acpidump|dnf:iasl) printf 'acpica-tools' ;;
+        dnf:i2cdetect) printf 'i2c-tools' ;;
+        dnf:gpioinfo) printf 'libgpiod-utils' ;;
+        dnf:aplay|dnf:arecord|dnf:amixer|dnf:alsaucm|dnf:speaker-test) printf 'alsa-utils' ;;
+        dnf:trace-cmd) printf 'trace-cmd' ;;
+        dnf:lspci) printf 'pciutils' ;;
+        dnf:lsmod|dnf:modinfo) printf 'kmod' ;;
+        dnf:sha256sum|dnf:timeout) printf 'coreutils' ;;
+        dnf:dmesg) printf 'util-linux' ;;
+
+        pacman:acpidump|pacman:iasl) printf 'acpica' ;;
+        pacman:i2cdetect) printf 'i2c-tools' ;;
+        pacman:gpioinfo) printf 'libgpiod' ;;
+        pacman:aplay|pacman:arecord|pacman:amixer|pacman:alsaucm|pacman:speaker-test) printf 'alsa-utils' ;;
+        pacman:trace-cmd) printf 'trace-cmd' ;;
+        pacman:lspci) printf 'pciutils' ;;
+        pacman:lsmod|pacman:modinfo) printf 'kmod' ;;
+        pacman:sha256sum|pacman:timeout) printf 'coreutils' ;;
+        pacman:dmesg) printf 'util-linux' ;;
+
+        zypper:acpidump|zypper:iasl) printf 'acpica' ;;
+        zypper:i2cdetect) printf 'i2c-tools' ;;
+        zypper:gpioinfo) printf 'libgpiod-tools' ;;
+        zypper:aplay|zypper:arecord|zypper:amixer|zypper:alsaucm|zypper:speaker-test) printf 'alsa-utils' ;;
+        zypper:trace-cmd) printf 'trace-cmd' ;;
+        zypper:lspci) printf 'pciutils' ;;
+        zypper:lsmod|zypper:modinfo) printf 'kmod' ;;
+        zypper:sha256sum|zypper:timeout) printf 'coreutils' ;;
+        zypper:dmesg) printf 'util-linux' ;;
+
+        apk:acpidump|apk:iasl) printf 'acpica' ;;
+        apk:i2cdetect) printf 'i2c-tools' ;;
+        apk:gpioinfo) printf 'libgpiod-tools' ;;
+        apk:aplay|apk:arecord|apk:amixer|apk:alsaucm|apk:speaker-test) printf 'alsa-utils' ;;
+        apk:trace-cmd) printf 'trace-cmd' ;;
+        apk:lspci) printf 'pciutils' ;;
+        apk:lsmod|apk:modinfo) printf 'kmod' ;;
+        apk:sha256sum|apk:timeout) printf 'coreutils' ;;
+        apk:dmesg) printf 'util-linux' ;;
+
+        *) return 1 ;;
+    esac
+}
+
+record_missing() {
+    local tool=$1
+    local purpose=$2
+    local pkg=""
+    local i
+
+    have "$tool" && return 0
+    pkg=$(pkg_for "$tool") || pkg=""
+
+    if [[ -z "$pkg" ]]; then
+        MISSING_UNMANAGED+=("$tool ($purpose)")
+        return 0
+    fi
+
+    if [[ ${#MISSING_PACKAGES[@]} -gt 0 ]]; then
+        for i in "${!MISSING_PACKAGES[@]}"; do
+            if [[ "${MISSING_PACKAGES[$i]}" == "$pkg" ]]; then
+                MISSING_PACKAGE_TOOLS[$i]+=", $tool"
+                return 0
+            fi
+        done
+    fi
+    MISSING_PACKAGES+=("$pkg")
+    MISSING_PACKAGE_TOOLS+=("$tool ($purpose)")
+}
+
+scan_missing() {
+    MISSING_PACKAGES=()
+    MISSING_PACKAGE_TOOLS=()
+    MISSING_UNMANAGED=()
+    detect_pm
+
+    record_missing lspci "PCI inventory"
+    record_missing dmesg "kernel log"
+    record_missing lsmod "module list"
+    record_missing modinfo "module metadata"
+    record_missing acpidump "ACPI dump (raw tables are still copied)"
+    record_missing iasl "ACPI disassembly (tables stay binary)"
+    record_missing sha256sum "firmware hashes"
+    record_missing timeout "trace timeout"
+    record_missing aplay "ALSA playback state"
+    record_missing arecord "ALSA capture state"
+    record_missing amixer "mixer snapshot"
+    record_missing alsaucm "UCM dump"
+    record_missing speaker-test "test tone for --trace"
+    record_missing gpioinfo "GPIO line names"
+    if [[ $PROBE -eq 1 ]]; then
+        record_missing i2cdetect "I2C bus scan (--probe)"
+    fi
+    if [[ $TRACE -eq 1 ]]; then
+        record_missing trace-cmd "I2C trace frontend (ftrace fallback exists)"
+    fi
+}
+
+print_install_command() {
+    local prefix=""
+    if [[ "$(id -u)" -ne 0 ]]; then
+        prefix="sudo "
+    fi
+    case "$PM" in
+        apt)
+            printf '  %sapt-get update && %sapt-get install -y %s\n' \
+                "$prefix" "$prefix" "$*"
+            ;;
+        dnf) printf '  %sdnf install -y %s\n' "$prefix" "$*" ;;
+        pacman) printf '  %spacman -S --needed --noconfirm %s\n' "$prefix" "$*" ;;
+        zypper) printf '  %szypper --non-interactive install %s\n' "$prefix" "$*" ;;
+        apk) printf '  %sapk add %s\n' "$prefix" "$*" ;;
+        *) printf '  Install these packages with your package manager: %s\n' "$*" ;;
+    esac
+}
+
+show_missing() {
+    local i
+
+    if [[ ${#MISSING_PACKAGES[@]} -eq 0 && ${#MISSING_UNMANAGED[@]} -eq 0 ]]; then
+        return 0
+    fi
+
+    printf '\nDependency check: some optional tools are missing.\n'
+    if [[ ${#MISSING_PACKAGES[@]} -gt 0 ]]; then
+        printf '  Packages for %s:\n' "${PM:-an unknown package manager}"
+        for i in "${!MISSING_PACKAGES[@]}"; do
+            printf '    - %s: %s\n' "${MISSING_PACKAGES[$i]}" "${MISSING_PACKAGE_TOOLS[$i]}"
+        done
+        printf '  Suggested install command:\n'
+        print_install_command "${MISSING_PACKAGES[@]}"
+    fi
+    if [[ ${#MISSING_UNMANAGED[@]} -gt 0 ]]; then
+        printf '  Missing tools without a known package mapping:\n'
+        for i in "${!MISSING_UNMANAGED[@]}"; do
+            printf '    - %s\n' "${MISSING_UNMANAGED[$i]}"
+        done
+    fi
+    printf '  The collection still runs; affected sections are marked [skipped].\n'
+}
+
+as_root() {
+    if [[ "$(id -u)" -eq 0 ]]; then
+        "$@"
+    else
+        sudo "$@"
+    fi
+}
+
+run_install() {
+    local packages=("$@")
+    local rc
+
+    if [[ ${#packages[@]} -eq 0 ]]; then
+        return 0
+    fi
+
+    if [[ "$(id -u)" -ne 0 ]] && ! have sudo; then
+        DEPS_STATUS="not installed (not root and sudo is unavailable)"
+        printf 'Cannot install packages: not root and sudo is unavailable.\n' >&2
+        return 1
+    fi
+
+    printf '\nInstalling: %s\n' "${packages[*]}"
+    case "$PM" in
+        apt)
+            as_root apt-get update ||
+                printf 'warning: apt-get update failed; trying install with existing lists.\n' >&2
+            as_root apt-get install -y "${packages[@]}"
+            ;;
+        dnf)
+            as_root dnf install -y "${packages[@]}"
+            ;;
+        pacman)
+            as_root pacman -S --needed --noconfirm "${packages[@]}"
+            ;;
+        zypper)
+            as_root zypper --non-interactive install "${packages[@]}"
+            ;;
+        apk)
+            as_root apk add "${packages[@]}"
+            ;;
+        *)
+            DEPS_STATUS="not installed (unsupported package manager)"
+            return 1
+            ;;
+    esac
+    rc=$?
+    hash -r 2>/dev/null || true
+    if [[ $rc -eq 0 ]]; then
+        DEPS_STATUS="installed"
+        INSTALLED_PACKAGES="${packages[*]}"
+    else
+        DEPS_STATUS="install failed (exit $rc)"
+    fi
+    return $rc
+}
+
+scan_missing
+if [[ ${#MISSING_PACKAGES[@]} -eq 0 && ${#MISSING_UNMANAGED[@]} -eq 0 ]]; then
+    DEPS_STATUS="not needed (all tools available)"
+else
+    show_missing
+    if [[ ${#MISSING_PACKAGES[@]} -eq 0 ]]; then
+        DEPS_STATUS="nothing to install automatically"
+    elif [[ $INSTALL -eq 0 ]]; then
+        DEPS_STATUS="not installed (run with --install to be asked)"
+        printf '  Re-run with --install to install these packages after confirmation.\n'
+    elif [[ $ASSUME_YES -eq 0 && ! -t 0 && ! -r /dev/tty ]]; then
+        DEPS_STATUS="not installed (no terminal for confirmation)"
+        printf '  No terminal is available for confirmation; re-run with --install --yes.\n'
+    elif [[ $ASSUME_YES -eq 1 ]]; then
+        run_install "${MISSING_PACKAGES[@]}" || true
+    else
+        answer=""
+        if [[ -r /dev/tty ]]; then
+            read -r -p 'Install the missing packages now? [y/N] ' answer </dev/tty || answer=""
+        fi
+        case "$answer" in
+            [yY]|[yY][eE][sS])
+                run_install "${MISSING_PACKAGES[@]}" || true
+                ;;
+            *)
+                DEPS_STATUS="not installed (declined)"
+                printf '  Skipped package installation.\n'
+                ;;
+        esac
+    fi
+    scan_missing
+    if [[ "$DEPS_STATUS" == "installed" ]]; then
+        if [[ ${#MISSING_PACKAGES[@]} -eq 0 && ${#MISSING_UNMANAGED[@]} -eq 0 ]]; then
+            DEPS_STATUS="installed (all tools available)"
+        else
+            DEPS_STATUS="installed (some tools still missing)"
+        fi
+    fi
+fi
+
+{
+    printf 'Dependency check\n'
+    printf 'Generated: %s\n\n' "$(date -Is 2>/dev/null || date)"
+    printf 'Package manager: %s\n' "${PM:-not detected}"
+    if [[ ${#MISSING_PACKAGES[@]} -eq 0 && ${#MISSING_UNMANAGED[@]} -eq 0 ]]; then
+        printf 'Missing tools: none\n'
+    else
+        if [[ ${#MISSING_PACKAGES[@]} -gt 0 ]]; then
+            printf 'Still missing packages:\n'
+            for i in "${!MISSING_PACKAGES[@]}"; do
+                printf '  - %s: %s\n' "${MISSING_PACKAGES[$i]}" "${MISSING_PACKAGE_TOOLS[$i]}"
+            done
+            printf 'Suggested install command:\n'
+            print_install_command "${MISSING_PACKAGES[@]}"
+        fi
+        if [[ ${#MISSING_UNMANAGED[@]} -gt 0 ]]; then
+            printf 'Missing tools without a known package mapping:\n'
+            for i in "${!MISSING_UNMANAGED[@]}"; do
+                printf '  - %s\n' "${MISSING_UNMANAGED[$i]}"
+            done
+        fi
+    fi
+    printf 'Install action: %s\n' "$DEPS_STATUS"
+    if [[ -n "$INSTALLED_PACKAGES" ]]; then
+        printf 'Packages installed this run: %s\n' "$INSTALLED_PACKAGES"
+    fi
+    printf '\nThe collector never changes the codec or the mixer. Package installation\n'
+    printf 'only happens with --install and an explicit confirmation (or --yes).\n'
+} >"$OUT/deps.txt" 2>&1
 
 append_text system.txt "# collector: $(date -Is 2>/dev/null || date)"
 append_text system.txt "# running as uid $(id -u)"
@@ -334,6 +655,7 @@ fi
     printf 'Host: %s\n' "$(cat /sys/class/dmi/id/product_name 2>/dev/null || echo unknown)"
     printf 'Kernel: %s\n' "$(uname -r)"
     printf 'Running as uid: %s\n' "$(id -u)"
+    printf 'Dependencies: %s (see deps.txt)\n' "$DEPS_STATUS"
     if [[ "$(id -u)" -ne 0 ]]; then
         printf 'WARNING: not root; ACPI tables, debugfs, regmap and tracing may be incomplete.\n'
     fi
