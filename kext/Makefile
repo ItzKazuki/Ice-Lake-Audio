@@ -15,6 +15,8 @@ AS = clang
 ARCH = x86_64
 DEPLOYMENT_TARGET = 14.0
 
+# IOPCIDevice is deprecated in favour of PCIDriverKit, but DriverKit cannot
+# serve an in-kernel HDA/DSP driver, so the deprecation warnings are expected.
 CXXFLAGS = \
 	-arch $(ARCH) \
 	-target $(ARCH)-apple-macos$(DEPLOYMENT_TARGET) \
@@ -38,7 +40,8 @@ CXXFLAGS = \
 	-D__MACOSX__ \
 	-O2 \
 	-Wall \
-	-Wno-inconsistent-missing-override
+	-Wno-inconsistent-missing-override \
+	-Wno-deprecated-declarations
 
 ASFLAGS = \
 	-arch $(ARCH) \

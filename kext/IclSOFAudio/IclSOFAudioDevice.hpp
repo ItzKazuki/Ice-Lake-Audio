@@ -89,11 +89,26 @@ private:
     UInt32 sTag, sd;           // playback stream tag & SD offset
     int capIdx;                // capture stream index
     UInt32 capTag, capSd;      // capture stream tag & SD offset
-    UInt32 outboxOff;
+    UInt32 dspBoxOff;          // UPBOX   (DSP -> host), 0x81000
+    UInt32 hostBoxOff;         // DOWNBOX (host -> DSP + IPC replies), 0xA0000
     bool hwReady;
     bool isPlaying;
     bool isCapturing;
+    bool pipelineUp;           // reply: playback pipeline created on the DSP
     UInt32 activePlaybackHost;  // comp_id of active playback pipeline HOST
+
+    // ---- SOF IPC3 plumbing (see IclSOFAudioIPC.hpp) ----
+    void     mboxWrite(UInt32 off, const void *src, UInt32 size);
+    void     mboxRead(UInt32 off, void *dst, UInt32 size);
+    void     ipcAckDspMessage();   // clear a pending DSP->host message
+    IOReturn ipcSend(const void *msg, UInt32 size, SInt32 *error, UInt32 *compId);
+    IOReturn createPlaybackPipeline();
+    IOReturn configureSsp0();
+    IOReturn programHostStream();
+    IOReturn startHostStream();
+    IOReturn stopHostStream();
+    IOReturn ipcPcmParams();
+    IOReturn ipcTrigger(UInt32 streamCmd);
 
     // Serialization: all hw-touching paths (setPowerState, UserClient methods,
     // WillSleep message) run on the same workloop via commandGate.

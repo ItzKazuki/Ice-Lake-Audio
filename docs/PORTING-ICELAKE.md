@@ -5,12 +5,14 @@ hardware evidence comes from an Infinix INBOOK X2; see
 [the Infinix handoff](PORTING-INFINIX-INBOOK-X2.md) and the
 [Linux diagnostic report](reports/cmlsofaudio-linux-report-20261213-171008.txt).
 
-> **Status: scaffold only — no audio yet.** The kext boots `sof-icl.ri` and
-> brings up LPSS I2C4, but topology, ES8336 routing, GPIO, and capture are not
-> implemented. `startPlayback()` and `startCapture()` return
-> `kIOReturnUnsupported`. The unit runs macOS 15 Sequoia under OpenCore, but
-> nothing in this tree has been validated on it; Linux success is not evidence
-> that the macOS kext, firmware, topology, or codec path works.
+> **Status: M1 verified on hardware, M2 implemented but not yet audible-tested.**
+> The kext boots `sof-icl.ri`, reaches `FW_READY` (ABI 3.22.1), brings up LPSS
+> I2C4 and programs the ES8336. Playback now builds the IPC3 graph
+> `HOST(2) -> BUFFER(3) -> DAI SSP0(4)` on pipeline 1, sends `DAI_CONFIG` and
+> `PCM_PARAMS`, and starts the host HDA stream (SD7, tag 1). Capture, jack
+> detection, HDMI, and the speaker-amp GPIO are not implemented.
+> `startCapture()` still returns `kIOReturnUnsupported`. Playback is not claimed
+> as working until a tone is heard on the actual machine.
 
 ## Current state of the tree
 

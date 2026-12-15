@@ -1,4 +1,5 @@
 #include "IclSOFAudioDevice.hpp"
+#include "IclSOFAudioIPC.hpp"
 #include <IOKit/IOLib.h>
 #include <IOKit/IOBufferMemoryDescriptor.h>
 #include <libkern/libkern.h>
@@ -53,10 +54,10 @@ extern "C" const unsigned long long sof_fw_size;
 // BAR4 (DSP)
 #define DSP_ADSPCS          0x04
 #define DSP_ADSPIC          0x08
-#define ADSPCS_CRST(cm)     ((cm) << 0)
-#define ADSPCS_CSTALL(cm)   ((cm) << 8)
-#define ADSPCS_SPA(cm)      ((cm) << 16)
-#define ADSPCS_CPA(cm)      ((cm) << 24)
+#define ADSPCS_CRST(cm)     ((UInt32)(cm) << 0)
+#define ADSPCS_CSTALL(cm)   ((UInt32)(cm) << 8)
+#define ADSPCS_SPA(cm)      ((UInt32)(cm) << 16)
+#define ADSPCS_CPA(cm)      ((UInt32)(cm) << 24)
 
 // CNL IPC registers (BAR4)
 #define IPC_HIPCTDR         0xC0
@@ -79,6 +80,8 @@ extern "C" const unsigned long long sof_fw_size;
 #define DW_IC_CON           0x00
 #define DW_IC_TAR           0x04
 #define DW_IC_DATA_CMD      0x10
+#define DW_IC_SS_SCL_HCNT   0x14
+#define DW_IC_SS_SCL_LCNT   0x18
 #define DW_IC_FS_SCL_HCNT   0x1C
 #define DW_IC_FS_SCL_LCNT   0x20
 #define DW_IC_INTR_MASK     0x30
@@ -118,57 +121,28 @@ extern "C" const unsigned long long sof_fw_size;
 #define SOF_IPC_REGION_DOWNBOX  0
 #define SOF_IPC_REGION_UPBOX    1
 
-// SOF IPC message structs (matching SOF ABI 3.x, include/sound/sof/stream.h)
-struct sof_ipc_host_buffer {
-    UInt32 hdr_size;
-    UInt32 phy_addr;
-    UInt32 pages;
-    UInt32 size;
-    UInt32 reserved[3];
-} __attribute__((packed));
+// ========== IPC3 playback topology ==========
+// A deliberately minimal graph built by the host over IPC3:
+//
+//   HOST(comp 2) -> BUFFER(comp 3) -> DAI SSP0(comp 4), pipeline 1
+//
+// The real sof-icl-es8336-ssp0.tplg also contains a PGA (volume/mute), but
+// CoreAudio already applies software volume/mute, so the PGA is unnecessary
+// for the playback milestone. The DSP only requires that component IDs are
+// unique and that each buffer is connected to exactly one source and sink.
 
-struct sof_ipc_pcm_params {
-    UInt32 hdr_size;      // = sizeof(sof_ipc_pcm_params)
-    UInt32 hdr_cmd;       // = 0x60010000 (STREAM_PCM_PARAMS)
-    UInt32 comp_id;
-    UInt32 flags;
-    UInt32 reserved[2];
-    // stream_params:
-    UInt32 params_size;   // = 84
-    struct sof_ipc_host_buffer buffer;
-    UInt32 direction;
-    UInt32 frame_fmt;
-    UInt32 buffer_fmt;
-    UInt32 rate;
-    UInt16 stream_tag;
-    UInt16 channels;
-    UInt16 sample_valid_bytes;
-    UInt16 sample_container_bytes;
-    UInt32 host_period_bytes;
-    UInt16 no_stream_position;
-    UInt8  cont_update_posn;
-    UInt8  reserved0;
-    SInt16 ext_data_length;
-    UInt8  reserved1[2];
-    UInt16 chmap[8];
-} __attribute__((packed));
+#define ICL_PIPE_COMP_ID    1
+#define ICL_PIPE_ID         1
+#define ICL_HOST_COMP_ID    2
+#define ICL_BUF_COMP_ID     3
+#define ICL_DAI_COMP_ID     4
 
-// Pipeline component IDs
-#define COMP_HOST    1
-#define COMP_DAI     2
-#define COMP_BUFFER  12
-#define FRAME_S16    0
-#define FRAME_S24    1
-#define FRAME_S32    2
-#define DAI_SSP      1
-#define DAI_DMIC     2
-#define DIR_PLAYBACK 0
-#define DIR_CAPTURE  1
-#define TIME_TIMER   1
+#define ICL_BUF_BYTES       768      // tplg buffer size (192 frames x 4 B)
+#define ICL_BUF_CAPS        (SOF_MEM_CAPS_RAM | SOF_MEM_CAPS_HP | \
+                             SOF_MEM_CAPS_DMA | SOF_MEM_CAPS_CACHE)
+#define ICL_PERIOD_US       1000
+#define ICL_PERIOD_MIPS     5000
 
-// Ice Lake topology component/pipeline IDs are not known yet. They must be
-// extracted from the target machine's sof-icl-es8336-ssp0.tplg (or the Linux
-// IPC trace) before any PIPELINE/COMP/PCM IPC is sent from this driver.
 
 struct HdaBdlEntry {
     UInt32 addrLow, addrHigh, size, ioc;
@@ -217,8 +191,9 @@ bool IclSOFAudioDevice::init(OSDictionary *d) {
     ppCap = 0; spibCap = 0;
     sIdx = 0; sTag = 0; sd = 0;
     capIdx = 0; capTag = 0; capSd = 0;
-    outboxOff = 0;
+    dspBoxOff = 0; hostBoxOff = 0;
     hwReady = false; isPlaying = false; isCapturing = false;
+    pipelineUp = false; activePlaybackHost = 0;
     commandGate = nullptr; rootDomain = nullptr; powerNotifier = nullptr;
     sharedDmaBuf = nullptr; sharedBdlBuf = nullptr;
     capDmaBuf = nullptr; capBdlBuf = nullptr;
@@ -252,7 +227,7 @@ bool IclSOFAudioDevice::start(IOService *provider) {
     }
 
     pciDevice->setIOEnable(true);
-    pciDevice->setBusMasterEnable(true);
+    pciDevice->setBusLeadEnable(true);
     pciDevice->setMemoryEnable(true);
 
     // Full D3→D0 power cycle (like Linux SOF does on probe)
@@ -265,7 +240,7 @@ bool IclSOFAudioDevice::start(IOService *provider) {
         pciDevice->configWrite16(0x54, pmcsr & ~0x3);
         IOSleep(50); // D0 settle
         // Re-enable bus master after power cycle
-        pciDevice->setBusMasterEnable(true);
+        pciDevice->setBusLeadEnable(true);
         pciDevice->setMemoryEnable(true);
     }
 
@@ -371,7 +346,7 @@ bool IclSOFAudioDevice::initI2C() {
     }
 
     // Power up I2C controller: D0 state, bus master, memory enable
-    i2cPciDevice->setBusMasterEnable(true);
+    i2cPciDevice->setBusLeadEnable(true);
     i2cPciDevice->setMemoryEnable(true);
     i2cPciDevice->setIOEnable(true);
     // Force D0 power state (PMCSR offset varies, try 0x80 for LPSS)
@@ -632,10 +607,10 @@ bool IclSOFAudioDevice::initDSP() {
         { char d[64]; snprintf(d, sizeof(d), "GCAP=0x%04x ISS=%d OSS=%d sIdx=%d",
               gcap, numISS, numOSS, numISS);
           setProperty("HDA-Streams", d); }
-        int sIdx = numISS; // first output stream
-        UInt32 sTag = 1;
-        UInt32 sd = SD_BASE + (UInt32)sIdx * SD_SIZE;
-        UInt32 ppCap = 0, spibCap = 0;
+        int outIdx = numISS; // first output stream
+        UInt32 outTag = 1;
+        UInt32 outSd = SD_BASE + (UInt32)outIdx * SD_SIZE;
+        UInt32 ppCapOff = 0, spibCapOff = 0;
         UInt32 fwSize = (UInt32)sof_fw_size;
         UInt32 payloadOffset = 0, payloadSize = 0;
         IOBufferMemoryDescriptor *fwBuf = nullptr, *bdlBuf = nullptr;
@@ -661,7 +636,7 @@ bool IclSOFAudioDevice::initDSP() {
         for (int t = 0; t < 100; t++) { if (!(rd32(hda, HDA_GCTL) & 1)) break; IODelay(1000); }
         IODelay(1000);
 
-        // NOTE: ppCap is not yet discovered (done at line ~432), so PPCTL
+        // NOTE: ppCapOff is not yet discovered (done at line ~432), so PPCTL
         // is set later at line ~438 after the capability walk.
 
         // Exit reset
@@ -673,9 +648,9 @@ bool IclSOFAudioDevice::initDSP() {
         // Post-reset HDA init (Linux hda_dsp_ctrl_init_chip lines 225-256)
         {
           // Clear stream status for ALL streams (not just loader)
-          UInt16 gcap = rd16(hda, 0x00);
-          int iss = (gcap >> 8) & 0x0F;
-          int oss = (gcap >> 12) & 0x0F;
+          UInt16 gcapAll = rd16(hda, 0x00);
+          int iss = (gcapAll >> 8) & 0x0F;
+          int oss = (gcapAll >> 12) & 0x0F;
           for (int i = 0; i < iss + oss; i++) {
               UInt32 sdOff = SD_BASE + (UInt32)i * SD_SIZE;
               wr32(hda, sdOff + SD_REG_STS, 0x1C);  // clear status bits
@@ -747,33 +722,33 @@ bool IclSOFAudioDevice::initDSP() {
         IOPhysicalAddress bdlPhys = bdlBuf->getPhysicalAddress();
 
         // Find PP, SPIB, and ML capabilities
-        UInt32 mlCap = 0;
+        UInt32 mlCapOff = 0;
         {
             UInt32 hdaLen = (UInt32)hdaBarMap->getLength();
             for (UInt32 o = 0x500; o < hdaLen && o < 0x2000; o += 0x10) {
                 UInt16 capId = (rd32(hda, o) >> 16) & 0xFFF;
-                if (capId == HDA_CAP_ML_ID && !mlCap) mlCap = o;
-                if (capId == HDA_CAP_PP_ID && !ppCap) ppCap = o;
-                if (capId == HDA_CAP_SPIB_ID && !spibCap) spibCap = o;
+                if (capId == HDA_CAP_ML_ID && !mlCapOff) mlCapOff = o;
+                if (capId == HDA_CAP_PP_ID && !ppCapOff) ppCapOff = o;
+                if (capId == HDA_CAP_SPIB_ID && !spibCapOff) spibCapOff = o;
             }
         }
 
         // PPCTL: PIE + GPROCEN + decouple (speaker + headphone + capture)
-        if (ppCap)
-            wr32(hda, ppCap + PP_PPCTL, (1U << 31) | PP_PPCTL_GPROCEN | (1U << sIdx) | (1U << (sIdx + 1)) | (1U << capIdx));
+        if (ppCapOff)
+            wr32(hda, ppCapOff + PP_PPCTL, (1U << 31) | PP_PPCTL_GPROCEN | (1U << outIdx) | (1U << (outIdx + 1)) | (1U << capIdx));
 
         // Program code loader stream
-        streamReset(hda, sd);
-        wr32(hda, sd + SD_REG_BDLPL, (UInt32)(bdlPhys & 0xFFFFFFFF));
-        wr32(hda, sd + SD_REG_BDLPU, (UInt32)(bdlPhys >> 32));
-        wr32(hda, sd + SD_REG_CBL, payloadSize);
-        wr16(hda, sd + SD_REG_LVI, (UInt16)(numBdl - 1));
-        wr16(hda, sd + SD_REG_FMT, HDA_CL_STREAM_FMT);
-        wr8(hda, sd + 2, (UInt8)((sTag & 0xF) << 4));
+        streamReset(hda, outSd);
+        wr32(hda, outSd + SD_REG_BDLPL, (UInt32)(bdlPhys & 0xFFFFFFFF));
+        wr32(hda, outSd + SD_REG_BDLPU, (UInt32)(bdlPhys >> 32));
+        wr32(hda, outSd + SD_REG_CBL, payloadSize);
+        wr16(hda, outSd + SD_REG_LVI, (UInt16)(numBdl - 1));
+        wr16(hda, outSd + SD_REG_FMT, HDA_CL_STREAM_FMT);
+        wr8(hda, outSd + 2, (UInt8)((outTag & 0xF) << 4));
 
-        if (spibCap) {
-            wr32(hda, spibCap + 0x04, rd32(hda, spibCap + 0x04) | (1U << sIdx));
-            wr32(hda, spibCap + 0x08 + (UInt32)sIdx * 0x08, payloadSize);
+        if (spibCapOff) {
+            wr32(hda, spibCapOff + 0x04, rd32(hda, spibCapOff + 0x04) | (1U << outIdx));
+            wr32(hda, spibCapOff + 0x08 + (UInt32)outIdx * 0x08, payloadSize);
         }
 
         // Set all SSPs to clock consumer/codec provider (CBP_CFP) mode
@@ -781,12 +756,12 @@ bool IclSOFAudioDevice::initDSP() {
         // SSP base = BAR4 + 0x10000, each SSP = 0x1000, SSC1 offset = 0x4
         // CBP_CFP = BIT(25) | BIT(24) = 0x03000000
         for (int s = 0; s < 3; s++) {  // CNL_SSP_COUNT = 3
-            UInt32 ssc1Off = 0x10000 + s * 0x1000 + 0x4;
+            UInt32 ssc1Off = 0x10000 + (UInt32)s * 0x1000 + 0x4;
             wr32(dsp, ssc1Off, rd32(dsp, ssc1Off) | 0x03000000);
         }
 
         // ROM IPC + core run
-        wr32(dsp, IPC_HIPCIDR, IPC_BUSY | ROM_IPC_CONTROL | ROM_IPC_PURGE_FW | ((sTag - 1) << 9));
+        wr32(dsp, IPC_HIPCIDR, IPC_BUSY | ROM_IPC_CONTROL | ROM_IPC_PURGE_FW | ((outTag - 1) << 9));
         {
             UInt32 a = rd32(dsp, DSP_ADSPCS);
             a &= ~ADSPCS_CRST(1); wr32(dsp, DSP_ADSPCS, a);
@@ -815,9 +790,9 @@ bool IclSOFAudioDevice::initDSP() {
           }
           if (!ok) { setProperty("Status", "FAILED: INIT_DONE timeout"); goto cleanup; }
         }
-        wr32(hda, HDA_INTCTL, rd32(hda, HDA_INTCTL) | (1U << 31) | (1U << 30) | (1U << sIdx));
-        wr8(hda, sd + SD_REG_STS, 0x1C);
-        wr8(hda, sd, rd8(hda, sd) | SD_CTL_RUN | SD_CTL_IOCE);
+        wr32(hda, HDA_INTCTL, rd32(hda, HDA_INTCTL) | (1U << 31) | (1U << 30) | (1U << outIdx));
+        wr8(hda, outSd + SD_REG_STS, 0x1C);
+        wr8(hda, outSd, rd8(hda, outSd) | SD_CTL_RUN | SD_CTL_IOCE);
         IODelay(500);
 
         { UInt32 romSt = 0;
@@ -830,8 +805,8 @@ bool IclSOFAudioDevice::initDSP() {
         }
 
         // Stop code loader DMA
-        wr8(hda, sd, rd8(hda, sd) & ~(UInt8)(SD_CTL_RUN | SD_CTL_IOCE));
-        wr32(hda, HDA_INTCTL, rd32(hda, HDA_INTCTL) & ~(1U << sIdx));
+        wr8(hda, outSd, rd8(hda, outSd) & ~(UInt8)(SD_CTL_RUN | SD_CTL_IOCE));
+        wr32(hda, HDA_INTCTL, rd32(hda, HDA_INTCTL) & ~(1U << outIdx));
 
         if (!fwLoaded) { setProperty("Status", "FAILED: FW load"); goto cleanup; }
 
@@ -851,16 +826,19 @@ bool IclSOFAudioDevice::initDSP() {
             UInt32 hCmd = rd32(mb, 0x04);
 
             if (hCmd == SOF_IPC_FW_READY && hSz >= 60 && hSz <= 200) {
-                // Parse version
+                // Parse version. SOF_ABI_VERSION is major<<24 | minor<<12 | patch.
                 char ver[80];
                 snprintf(ver, sizeof(ver), "%d.%d.%d-%d ABI:%d.%d.%d",
                          rd16(mb, 0x1C), rd16(mb, 0x1E), rd16(mb, 0x20), rd16(mb, 0x22),
-                         (rd32(mb, 0x40) >> 24) & 0xFF, (rd32(mb, 0x40) >> 16) & 0xFF,
+                         (rd32(mb, 0x40) >> 24) & 0xFF, (rd32(mb, 0x40) >> 12) & 0xFF,
                          rd32(mb, 0x40) & 0xFF);
                 setProperty("FW-Version", ver);
 
-                // Parse ext_data for mailbox offsets
-                UInt32 inboxOff = 0, outboxOff = 0;
+                // Parse ext_data for mailbox offsets. The firmware describes
+                // both boxes as windows: UPBOX = window 0 + 0x1000 (0x81000),
+                // DOWNBOX = window 1 + 0 (0xA0000). SRAM_WIN() maps a window
+                // ID to the BAR4 offset used by the host.
+                UInt32 dspBoxLocal = 0, hostBoxLocal = 0;
                 UInt32 extOff = MBOX_UPLINK + hSz;
                 for (int i = 0; i < 20; i++) {
                     if (extOff + 12 > dspLen) break;
@@ -874,41 +852,39 @@ bool IclSOFAudioDevice::initDSP() {
                             if (wb + 24 > dspLen) break;
                             UInt32 wType = rd32(dsp, wb + 4), wId = rd32(dsp, wb + 8);
                             UInt32 wOff = rd32(dsp, wb + 20);
-                            if (wType == SOF_IPC_REGION_UPBOX) inboxOff = SRAM_WIN(wId) + wOff;
-                            if (wType == SOF_IPC_REGION_DOWNBOX) outboxOff = SRAM_WIN(wId) + wOff;
+                            if (wType == SOF_IPC_REGION_UPBOX) dspBoxLocal = SRAM_WIN(wId) + wOff;
+                            if (wType == SOF_IPC_REGION_DOWNBOX) hostBoxLocal = SRAM_WIN(wId) + wOff;
                         }
                     }
                     extOff += eSize;
                 }
-                if (!inboxOff) inboxOff = 0x81000;
-                // Default outbox 0x80000 is ROM status area — WRONG!
-                // Linux SRAM dump shows IPC messages at 0x82000
-                // ICL SOF mailbox: inbox=SRAM_WIN0+0x1000, outbox=SRAM_WIN0+0x2000
-                if (!outboxOff) outboxOff = 0x82000;
+                if (!dspBoxLocal) dspBoxLocal = 0x81000;
+                if (!hostBoxLocal) hostBoxLocal = 0xA0000;
+                { char m[64];
+                  snprintf(m, sizeof(m), "UP=0x%x DOWN=0x%x", dspBoxLocal, hostBoxLocal);
+                  setProperty("Mailboxes", m); }
 
                 // ACK FW_READY
                 wr32(dsp, IPC_HIPCTDR, rd32(dsp, IPC_HIPCTDR) | IPC_BUSY);
-                wr32(dsp, IPC_HIPCTDA, IPC_DONE);
+                wr32(dsp, IPC_HIPCTDA, rd32(dsp, IPC_HIPCTDA) | IPC_DONE);
 
                 // Clean up FW loader state — NO GCTL reset (would break DSP DMA)
-                if (spibCap) wr32(hda, spibCap + 0x04, 0);
-                streamReset(hda, sd);
+                if (spibCapOff) wr32(hda, spibCapOff + 0x04, 0);
+                streamReset(hda, outSd);
 
-                // Ice Lake: firmware boot only. Pipeline component IDs, SSP0
-                // DAI_CONFIG, and ES8336 routing must come from the target's
-                // decoded topology + Linux machine driver before any PCM
-                // stream is instantiated. Until then playback/capture return
-                // kIOReturnUnsupported.
+                // Codec bring-up (I2C register program; see initES8336()).
                 initCodec();
 
                 // Save hardware state for the UserClient.
                 hdaBase = hda; dspBase = dsp;
-                this->ppCap = ppCap; this->spibCap = spibCap; this->mlCap = mlCap;
-                this->sIdx = sIdx; this->sTag = sTag; this->sd = sd;
+                this->ppCap = ppCapOff; this->spibCap = spibCapOff; this->mlCap = mlCapOff;
+                this->sIdx = outIdx; this->sTag = outTag; this->sd = outSd;
                 this->capIdx = 0; this->capTag = 1;
                 this->capSd = SD_BASE;
-                this->outboxOff = outboxOff;
+                this->dspBoxOff = dspBoxLocal;
+                this->hostBoxOff = hostBoxLocal;
                 this->activePlaybackHost = 0;
+                pipelineUp = false;
                 isPlaying = false; isCapturing = false;
 
                 // Allocate the shared DMA buffers. They stay unused until a
@@ -923,8 +899,8 @@ bool IclSOFAudioDevice::initDSP() {
                 }
                 if (sharedDmaBuf) bzero(sharedDmaBuf->getBytesNoCopy(), kIclSOF_BufferSize);
                 if (!sharedBdlBuf) {
-                    UInt32 numBdl = (kIclSOF_BufferSize + PAGE_SIZE - 1) / PAGE_SIZE;
-                    UInt32 bdlSz = ((numBdl * 16) + 127) & ~127U;
+                    UInt32 bdlCount = (kIclSOF_BufferSize + PAGE_SIZE - 1) / PAGE_SIZE;
+                    UInt32 bdlSz = ((bdlCount * 16) + 127) & ~127U;
                     sharedBdlBuf = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
                         kIOMemoryPhysicallyContiguous | kIODirectionInOut, bdlSz, 0xFFFFFFFFFFFFFF80ULL);
                     if (sharedBdlBuf && sharedDmaBuf) {
@@ -933,7 +909,7 @@ bool IclSOFAudioDevice::initDSP() {
                         memset(abdl, 0, bdlSz);
                         UInt64 phys = sharedDmaBuf->getPhysicalAddress();
                         UInt32 rem = kIclSOF_BufferSize;
-                        for (UInt32 i = 0; i < numBdl && rem > 0; i++) {
+                        for (UInt32 i = 0; i < bdlCount && rem > 0; i++) {
                             UInt32 chunk = (rem > PAGE_SIZE) ? PAGE_SIZE : rem;
                             abdl[i].addrLow = (UInt32)(phys & 0xFFFFFFFF);
                             abdl[i].addrHigh = (UInt32)(phys >> 32);
@@ -950,8 +926,8 @@ bool IclSOFAudioDevice::initDSP() {
                 }
                 if (capDmaBuf) bzero(capDmaBuf->getBytesNoCopy(), kIclSOF_CapBufferSize);
                 if (!capBdlBuf) {
-                    UInt32 numBdl = (kIclSOF_CapBufferSize + PAGE_SIZE - 1) / PAGE_SIZE;
-                    UInt32 bdlSz = ((numBdl * 16) + 127) & ~127U;
+                    UInt32 bdlCount = (kIclSOF_CapBufferSize + PAGE_SIZE - 1) / PAGE_SIZE;
+                    UInt32 bdlSz = ((bdlCount * 16) + 127) & ~127U;
                     capBdlBuf = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
                         kIOMemoryPhysicallyContiguous | kIODirectionInOut, bdlSz, 0xFFFFFFFFFFFFFF80ULL);
                     if (capBdlBuf && capDmaBuf) {
@@ -960,7 +936,7 @@ bool IclSOFAudioDevice::initDSP() {
                         memset(cbdl, 0, bdlSz);
                         UInt64 cphys = capDmaBuf->getPhysicalAddress();
                         UInt32 crem = kIclSOF_CapBufferSize;
-                        for (UInt32 i = 0; i < numBdl && crem > 0; i++) {
+                        for (UInt32 i = 0; i < bdlCount && crem > 0; i++) {
                             UInt32 chunk = (crem > PAGE_SIZE) ? PAGE_SIZE : crem;
                             cbdl[i].addrLow = (UInt32)(cphys & 0xFFFFFFFF);
                             cbdl[i].addrHigh = (UInt32)(cphys >> 32);
@@ -971,20 +947,20 @@ bool IclSOFAudioDevice::initDSP() {
                 }
 
                 hwReady = true;
-                setProperty("Topology", "ICL: none (audio not implemented)");
-                setProperty("Status", "DSP ready; Ice Lake audio not implemented");
+                setProperty("Topology", "IPC3: HOST(2) -> BUF(3) -> SSP0(4), pipe 1");
+                setProperty("Status", "DSP ready; IPC3 playback enabled");
             } else {
                 wr32(dsp, IPC_HIPCTDR, rd32(dsp, IPC_HIPCTDR) | IPC_BUSY);
-                wr32(dsp, IPC_HIPCTDA, IPC_DONE);
+                wr32(dsp, IPC_HIPCTDA, rd32(dsp, IPC_HIPCTDA) | IPC_DONE);
             }
         }
 
-        if (hwReady) setProperty("Status", "DSP ready; Ice Lake audio not implemented");
+        if (hwReady) setProperty("Status", "DSP ready; IPC3 playback enabled");
 
     cleanup:
-        if (spibCap) wr32(hda, spibCap + 0x04, rd32(hda, spibCap + 0x04) & ~(1U << sIdx));
-        wr32(hda, sd + SD_REG_BDLPL, 0); wr32(hda, sd + SD_REG_BDLPU, 0);
-        wr32(hda, sd + SD_REG_CBL, 0); wr16(hda, sd + SD_REG_LVI, 0);
+        if (spibCapOff) wr32(hda, spibCapOff + 0x04, rd32(hda, spibCapOff + 0x04) & ~(1U << outIdx));
+        wr32(hda, outSd + SD_REG_BDLPL, 0); wr32(hda, outSd + SD_REG_BDLPU, 0);
+        wr32(hda, outSd + SD_REG_CBL, 0); wr16(hda, outSd + SD_REG_LVI, 0);
         if (bdlBuf) { bdlBuf->complete(); bdlBuf->release(); }
         if (fwBuf) { fwBuf->complete(); fwBuf->release(); }
     }
@@ -1082,7 +1058,7 @@ IOReturn IclSOFAudioDevice::setPowerStateGated(unsigned long powerStateOrdinal) 
         // Wake — full re-init (skip if already running, e.g. initial PM registration)
         if (!hwReady && pciDevice && hdaBase && dspBase) {
             // PCI power cycle
-            pciDevice->setBusMasterEnable(true);
+            pciDevice->setBusLeadEnable(true);
             pciDevice->setMemoryEnable(true);
             UInt8 tcsel = pciDevice->configRead8(PCI_TCSEL);
             pciDevice->configWrite8(PCI_TCSEL, tcsel & ~0x07);
@@ -1168,34 +1144,493 @@ void IclSOFAudioDevice::stop(IOService *provider) {
 
 // ==================== Playback Control (called by UserClient) ====================
 //
-// Ice Lake audio is not implemented yet. The old Comet Lake stream paths were
-// removed with that target: they hard-code RT5682/MAX98357A pipelines and
-// component IDs that do not apply here. Playback becomes functional only after
-// the target topology (sof-icl-es8336-ssp0.tplg) is decoded and its
-// component/pipeline/PCM IDs and SSP0 DAI_CONFIG are ported.
+// Playback graph (built over IPC3, see IclSOFAudioIPC.hpp):
+//
+//   HOST(2) -> BUFFER(3) -> DAI SSP0(4), pipeline 1
+//
+// Ordering follows Linux sound/soc/sof:
+//   * pipeline construction: PIPE_NEW -> {COMP,BUFFER}_NEW -> CONNECT ->
+//     PIPE_COMPLETE, once per DSP boot;
+//   * PCM hw_params: DAI_CONFIG -> host stream setup -> PCM_PARAMS;
+//   * trigger START: STREAM_TRIG_START -> start host HDA stream DMA;
+//   * trigger STOP:  STREAM_TRIG_STOP  -> stop host HDA stream -> PCM_FREE.
+
+// ---- mailbox / IPC helpers ------------------------------------------------
+
+void IclSOFAudioDevice::mboxWrite(UInt32 off, const void *src, UInt32 size) {
+    volatile UInt8 *dst = dspBase + off;
+    const UInt8 *s = (const UInt8 *)src;
+    for (UInt32 i = 0; i < size; i++) dst[i] = s[i];
+}
+
+void IclSOFAudioDevice::mboxRead(UInt32 off, void *dst, UInt32 size) {
+    const volatile UInt8 *src = dspBase + off;
+    UInt8 *d = (UInt8 *)dst;
+    for (UInt32 i = 0; i < size; i++) d[i] = src[i];
+}
+
+// Clear a pending DSP->host message. Both BUSY (HIPCTDR) and DONE
+// (HIPCTDA) are write-1-to-clear on this controller, matching Linux
+// cnl_ipc_host_done(). The firmware will not deliver another notification
+// (including our IPC replies) until this ack is seen.
+void IclSOFAudioDevice::ipcAckDspMessage() {
+    if (rd32(dspBase, IPC_HIPCTDR) & IPC_BUSY) {
+        wr32(dspBase, IPC_HIPCTDR, rd32(dspBase, IPC_HIPCTDR) | IPC_BUSY);
+        wr32(dspBase, IPC_HIPCTDA, rd32(dspBase, IPC_HIPCTDA) | IPC_DONE);
+    }
+}
+
+// Send one IPC3 message and wait for the firmware's reply.
+//
+// The message goes into the DOWNBOX (host -> DSP). The doorbell is
+// HIPCIDR.BUSY; the firmware raises HIPCIDA.DONE when the reply has been
+// written back into the DOWNBOX. Replies echo the request cmd in their
+// header, and carry the negative errno at offset 8.
+IOReturn IclSOFAudioDevice::ipcSend(const void *msg, UInt32 size, SInt32 *outError, UInt32 *outCompId) {
+    if (outError) *outError = 0;
+    if (outCompId) *outCompId = 0;
+    if (!hwReady || !dspBase || !hostBoxOff) return kIOReturnNotReady;
+    if (!msg || size < sizeof(sof_ipc_cmd_hdr) || size > 0x1000) return kIOReturnBadArgument;
+
+    const sof_ipc_cmd_hdr *req = (const sof_ipc_cmd_hdr *)msg;
+
+    // Drain anything the DSP queued up before we send a new command, and
+    // drop a stale reply-done bit so the poll below cannot match it.
+    ipcAckDspMessage();
+    wr32(dspBase, IPC_HIPCIDA, rd32(dspBase, IPC_HIPCIDA) | IPC_DONE);
+
+    mboxWrite(hostBoxOff, msg, size);
+    wr32(dspBase, IPC_HIPCIDR, IPC_BUSY);
+
+    char diag[220];
+
+    if (!poll32(dspBase, IPC_HIPCIDA, IPC_DONE, IPC_DONE, 2000000)) {
+        // Nothing came back: dump every IPC register plus the ROM/FW status
+        // word so a single boot tells us where the handshake stopped.
+        snprintf(diag, sizeof(diag),
+                 "TIMEOUT cmd=0x%08x ctl=0x%x idr=0x%x ida=0x%x tdr=0x%x tda=0x%x rom=0x%x box=0x%x/0x%x",
+                 req->cmd, rd32(dspBase, IPC_HIPCCTL), rd32(dspBase, IPC_HIPCIDR),
+                 rd32(dspBase, IPC_HIPCIDA), rd32(dspBase, IPC_HIPCTDR),
+                 rd32(dspBase, IPC_HIPCTDA), rd32(dspBase, ROM_STATUS) & 0xFFFFFF,
+                 rd32(dspBase, hostBoxOff), rd32(dspBase, hostBoxOff + 4));
+        setProperty("IPC-Diag", diag);
+        IOLog("IclSOFAudio: IPC %s\n", diag);
+        return kIOReturnTimeout;
+    }
+
+    UInt32 rSize = rd32(dspBase, hostBoxOff + 0x00);
+    UInt32 rCmd  = rd32(dspBase, hostBoxOff + 0x04);
+    SInt32 rErr  = (SInt32)rd32(dspBase, hostBoxOff + 0x08);
+    if (outCompId && rSize >= 16) *outCompId = rd32(dspBase, hostBoxOff + 0x0C);
+    if (outError) *outError = rErr;
+
+    // Acknowledge the reply and the DSP->host message that carried it.
+    wr32(dspBase, IPC_HIPCIDA, rd32(dspBase, IPC_HIPCIDA) | IPC_DONE);
+    ipcAckDspMessage();
+
+    // Success replies echo the request cmd. Failures are sent as a generic
+    // SOF_IPC_GLB_REPLY header with the errno in the error field.
+    bool cmdOk = (rCmd == req->cmd) || (rCmd == SOF_IPC_GLB_REPLY);
+    bool replyOk = cmdOk && rSize >= sizeof(sof_ipc_reply) && rErr >= 0;
+
+    snprintf(diag, sizeof(diag), "%s cmd=0x%08x rcmd=0x%08x rsz=%u err=%d",
+             replyOk ? "OK" : "FAIL", req->cmd, rCmd, rSize, rErr);
+    setProperty("IPC-Diag", diag);
+
+    if (!cmdOk) {
+        IOLog("IclSOFAudio: IPC %s\n", diag);
+        return kIOReturnError;
+    }
+    if (rSize < sizeof(sof_ipc_reply)) {
+        IOLog("IclSOFAudio: IPC %s\n", diag);
+        return kIOReturnError;
+    }
+    if (rErr < 0) {
+        IOLog("IclSOFAudio: IPC %s\n", diag);
+        return kIOReturnError;
+    }
+    return kIOReturnSuccess;
+}
+
+// ---- pipeline construction ------------------------------------------------
+
+IOReturn IclSOFAudioDevice::createPlaybackPipeline() {
+    SInt32 err = 0;
+    IOReturn ret;
+
+    // 1. Pipeline. The scheduler is the DAI component: the pipeline runs in
+    //    the DMA time domain and is driven by the SSP link DMA.
+    {
+        sof_ipc_pipe_new p;
+        memset(&p, 0, sizeof(p));
+        p.hdr.size = sizeof(p);
+        p.hdr.cmd = SOF_IPC_GLB_TPLG_MSG | SOF_IPC_TPLG_PIPE_NEW;
+        p.comp_id = ICL_PIPE_COMP_ID;
+        p.pipeline_id = ICL_PIPE_ID;
+        p.sched_id = ICL_DAI_COMP_ID;
+        p.core = 0;
+        p.period = ICL_PERIOD_US;
+        p.priority = 0;
+        p.period_mips = ICL_PERIOD_MIPS;
+        p.frames_per_sched = 0;
+        p.xrun_limit_usecs = 0;
+        p.time_domain = SOF_TIME_DOMAIN_DMA;
+        ret = ipcSend(&p, sizeof(p), &err, nullptr);
+        if (ret != kIOReturnSuccess) {
+            IOLog("IclSOFAudio: PIPE_NEW failed (%d)\n", err);
+            return ret;
+        }
+    }
+
+    // 2. HOST component (host DMA gateway, S16 stream format; CoreAudio
+    //    delivers 16-bit PCM into the shared ring).
+    {
+        sof_ipc_comp_host c;
+        memset(&c, 0, sizeof(c));
+        c.comp.hdr.size = sizeof(c);
+        c.comp.hdr.cmd = SOF_IPC_GLB_TPLG_MSG | SOF_IPC_TPLG_COMP_NEW;
+        c.comp.id = ICL_HOST_COMP_ID;
+        c.comp.type = SOF_COMP_HOST;
+        c.comp.pipeline_id = ICL_PIPE_ID;
+        c.comp.core = 0;
+        c.comp.ext_data_length = 0;
+        c.config.hdr.size = sizeof(sof_ipc_comp_config);
+        c.config.frame_fmt = SOF_IPC_FRAME_S16_LE;
+        c.direction = SOF_IPC_STREAM_PLAYBACK;
+        ret = ipcSend(&c, sizeof(c), &err, nullptr);
+        if (ret != kIOReturnSuccess) {
+            IOLog("IclSOFAudio: COMP_NEW(host) failed (%d)\n", err);
+            return ret;
+        }
+    }
+
+    // 3. BUFFER component between HOST and DAI. 768 bytes = the tplg value
+    //    (192 frames of stereo S16), with the same caps as the tplg.
+    {
+        sof_ipc_buffer b;
+        memset(&b, 0, sizeof(b));
+        b.comp.hdr.size = sizeof(b);
+        b.comp.hdr.cmd = SOF_IPC_GLB_TPLG_MSG | SOF_IPC_TPLG_BUFFER_NEW;
+        b.comp.id = ICL_BUF_COMP_ID;
+        b.comp.type = SOF_COMP_BUFFER;
+        b.comp.pipeline_id = ICL_PIPE_ID;
+        b.comp.core = 0;
+        b.size = ICL_BUF_BYTES;
+        b.caps = ICL_BUF_CAPS;
+        b.flags = 0;
+        ret = ipcSend(&b, sizeof(b), &err, nullptr);
+        if (ret != kIOReturnSuccess) {
+            IOLog("IclSOFAudio: BUFFER_NEW failed (%d)\n", err);
+            return ret;
+        }
+    }
+
+    // 4. DAI component. frame_fmt is the *hardware* format the DAI consumes
+    //    (S24_4LE, matching sample_valid_bits=24 in the SSP params). The DAI
+    //    component converts the S16 pipeline stream to S24_4LE.
+    {
+        sof_ipc_comp_dai d;
+        memset(&d, 0, sizeof(d));
+        d.comp.hdr.size = sizeof(d);
+        d.comp.hdr.cmd = SOF_IPC_GLB_TPLG_MSG | SOF_IPC_TPLG_COMP_NEW;
+        d.comp.id = ICL_DAI_COMP_ID;
+        d.comp.type = SOF_COMP_DAI;
+        d.comp.pipeline_id = ICL_PIPE_ID;
+        d.comp.core = 0;
+        d.comp.ext_data_length = 0;
+        d.config.hdr.size = sizeof(sof_ipc_comp_config);
+        d.config.frame_fmt = SOF_IPC_FRAME_S24_4LE;
+        d.direction = SOF_IPC_STREAM_PLAYBACK;
+        d.dai_index = 0;
+        d.type = SOF_DAI_INTEL_SSP;
+        ret = ipcSend(&d, sizeof(d), &err, nullptr);
+        if (ret != kIOReturnSuccess) {
+            IOLog("IclSOFAudio: COMP_NEW(dai) failed (%d)\n", err);
+            return ret;
+        }
+    }
+
+    // 5. Connect HOST -> BUFFER -> DAI.
+    {
+        const UInt32 links[2][2] = {
+            { ICL_HOST_COMP_ID, ICL_BUF_COMP_ID },
+            { ICL_BUF_COMP_ID,  ICL_DAI_COMP_ID  },
+        };
+        for (int i = 0; i < 2; i++) {
+            sof_ipc_pipe_comp_connect cn;
+            memset(&cn, 0, sizeof(cn));
+            cn.hdr.size = sizeof(cn);
+            cn.hdr.cmd = SOF_IPC_GLB_TPLG_MSG | SOF_IPC_TPLG_COMP_CONNECT;
+            cn.source_id = links[i][0];
+            cn.sink_id = links[i][1];
+            ret = ipcSend(&cn, sizeof(cn), &err, nullptr);
+            if (ret != kIOReturnSuccess) {
+                IOLog("IclSOFAudio: CONNECT %u->%u failed (%d)\n",
+                      links[i][0], links[i][1], err);
+                return ret;
+            }
+        }
+    }
+
+    // 6. Pipeline complete: walks the graph, assigns the scheduler and moves
+    //    the pipeline to COMP_STATE_READY.
+    {
+        sof_ipc_pipe_ready r;
+        memset(&r, 0, sizeof(r));
+        r.hdr.size = sizeof(r);
+        r.hdr.cmd = SOF_IPC_GLB_TPLG_MSG | SOF_IPC_TPLG_PIPE_COMPLETE;
+        r.comp_id = ICL_PIPE_COMP_ID;
+        ret = ipcSend(&r, sizeof(r), &err, nullptr);
+        if (ret != kIOReturnSuccess) {
+            IOLog("IclSOFAudio: PIPE_COMPLETE failed (%d)\n", err);
+            return ret;
+        }
+    }
+
+    pipelineUp = true;
+    IOLog("IclSOFAudio: playback pipeline up\n");
+    return kIOReturnSuccess;
+}
+
+// ---- DAI / SSP configuration ---------------------------------------------
+
+// DAI_CONFIG for SSP0, values taken verbatim from the target topology
+// sof-icl-es8336-ssp0.tplg: I2S, codec is BCLK+frame consumer, 48 kHz,
+// 2x25-bit slots, 24 valid bits, 19.2 MHz MCLK and 2.4 MHz BCLK.
+// clks_control = 0x1c has neither MCLK_ES nor BCLK_ES set, so DAI_CONFIG
+// does not start the clocks; the SSP port is enabled by ssp_start() on
+// STREAM_TRIG_START.
+IOReturn IclSOFAudioDevice::configureSsp0() {
+    sof_ipc_dai_config d;
+    memset(&d, 0, sizeof(d));
+    d.hdr.size = sizeof(d);
+    d.hdr.cmd = SOF_IPC_GLB_DAI_MSG | SOF_IPC_DAI_CONFIG;
+    d.type = SOF_DAI_INTEL_SSP;
+    d.dai_index = 0;
+    d.format = (UInt16)(SOF_DAI_FMT_I2S | SOF_DAI_FMT_CBC_CFC);
+    d.group_id = 0;
+    d.flags = SOF_DAI_CONFIG_FLAGS_HW_PARAMS;
+
+    d.ssp.mclk_id = 0;
+    d.ssp.mclk_rate = 19200000;
+    d.ssp.fsync_rate = 48000;
+    d.ssp.bclk_rate = 2400000;
+    d.ssp.tdm_slots = 2;
+    d.ssp.rx_slots = 3;
+    d.ssp.tx_slots = 3;
+    d.ssp.sample_valid_bits = 24;
+    d.ssp.tdm_slot_width = 25;
+    d.ssp.mclk_direction = 0;
+    d.ssp.frame_pulse_width = 20;
+    d.ssp.tdm_per_slot_padding_flag = 0;
+    d.ssp.clks_control = 0x1c;
+    d.ssp.quirks = 0;
+    d.ssp.bclk_delay = 0;
+
+    SInt32 err = 0;
+    IOReturn ret = ipcSend(&d, sizeof(d), &err, nullptr);
+    if (ret != kIOReturnSuccess) IOLog("IclSOFAudio: DAI_CONFIG failed (%d)\n", err);
+    return ret;
+}
+
+// ---- host HDA stream -----------------------------------------------------
+
+// Program the host stream descriptor (BAR0) for the shared audio ring. The
+// DSP host gateway channel (index stream_tag-1) is coupled to this stream,
+// but the host side owns the ring buffer (BDL) mapping.
+IOReturn IclSOFAudioDevice::programHostStream() {
+    if (!hwReady || !hdaBase) return kIOReturnNotReady;
+    if (!sharedDmaBuf || !sharedBdlBuf) return kIOReturnNoResources;
+
+    UInt32 sdOff = sd;
+    IOPhysicalAddress bdlPhys = sharedBdlBuf->getPhysicalAddress();
+
+    // Make sure this stream is decoupled (host and link DMA independent).
+    if (ppCap) {
+        wr32(hdaBase, ppCap + PP_PPCTL,
+             rd32(hdaBase, ppCap + PP_PPCTL) | (1U << (UInt32)sIdx));
+    }
+
+    // Quiesce and reset the stream (also clears status bits).
+    wr8(hdaBase, sdOff, (UInt8)(rd8(hdaBase, sdOff) & ~(UInt8)(SD_CTL_RUN | 0x1C)));
+    streamReset(hdaBase, sdOff);
+
+    // Stream tag (SD_CTL bits 23:20) selects the coupled DSP gateway channel.
+    wr8(hdaBase, sdOff + 2, (UInt8)((sTag & 0xF) << 4));
+
+    // 48 kHz / 16-bit / 2ch, 16 BDL entries of 4 KiB = 64 KiB ring.
+    wr16(hdaBase, sdOff + SD_REG_FMT, 0x11);
+    wr32(hdaBase, sdOff + SD_REG_CBL, kIclSOF_BufferSize);
+    wr16(hdaBase, sdOff + SD_REG_LVI, (UInt16)((kIclSOF_BufferSize / PAGE_SIZE) - 1));
+    wr32(hdaBase, sdOff + SD_REG_BDLPL, (UInt32)(bdlPhys & 0xFFFFFFFF));
+    wr32(hdaBase, sdOff + SD_REG_BDLPU, (UInt32)(bdlPhys >> 32));
+    wr8(hdaBase, sdOff + SD_REG_STS, 0x1C);
+
+    // Initial stream position: "1 .. buffer size" (Linux hda_dsp_pcm_ack).
+    // SPIB is only honoured if the stream's SPBFCCTL bit is enabled; the
+    // plugin updates it on every WriteMix cycle regardless.
+    if (spibCap) {
+        wr32(hdaBase, spibCap + 0x08 + (UInt32)sIdx * 0x08, kIclSOF_BufferSize);
+    }
+
+    // Interrupt-on-completion bits are enabled here; RUN is set separately.
+    wr8(hdaBase, sdOff, (UInt8)(rd8(hdaBase, sdOff) | 0x1C));
+    return kIOReturnSuccess;
+}
+
+IOReturn IclSOFAudioDevice::startHostStream() {
+    if (!hwReady || !hdaBase) return kIOReturnNotReady;
+
+    UInt32 sdOff = sd;
+    wr32(hdaBase, HDA_INTCTL,
+         rd32(hdaBase, HDA_INTCTL) | (1U << 31) | (1U << 30) | (1U << (UInt32)sIdx));
+    wr8(hdaBase, sdOff + SD_REG_STS, 0x1C);
+    wr8(hdaBase, sdOff, (UInt8)(rd8(hdaBase, sdOff) | SD_CTL_RUN | 0x1C));
+
+    if (!poll32(hdaBase, sdOff, SD_CTL_RUN, SD_CTL_RUN, 50000)) {
+        IOLog("IclSOFAudio: host stream %d failed to start\n", sIdx);
+        return kIOReturnTimeout;
+    }
+    return kIOReturnSuccess;
+}
+
+IOReturn IclSOFAudioDevice::stopHostStream() {
+    if (!hwReady || !hdaBase) return kIOReturnSuccess;
+
+    UInt32 sdOff = sd;
+    wr8(hdaBase, sdOff, (UInt8)(rd8(hdaBase, sdOff) & ~(UInt8)(SD_CTL_RUN | 0x1C)));
+    wr32(hdaBase, HDA_INTCTL,
+         rd32(hdaBase, HDA_INTCTL) & ~(1U << (UInt32)sIdx));
+    poll32(hdaBase, sdOff, SD_CTL_RUN, 0, 50000);
+    wr8(hdaBase, sdOff + SD_REG_STS, 0x1C);
+    return kIOReturnSuccess;
+}
+
+// ---- stream commands -----------------------------------------------------
+
+IOReturn IclSOFAudioDevice::ipcPcmParams() {
+    sof_ipc_pcm_params p;
+    memset(&p, 0, sizeof(p));
+    p.hdr.size = sizeof(p);
+    p.hdr.cmd = SOF_IPC_GLB_STREAM_MSG | SOF_IPC_STREAM_PCM_PARAMS;
+    p.comp_id = ICL_HOST_COMP_ID;
+    p.params.hdr.size = sizeof(sof_ipc_stream_params);
+    // phy_addr = 0: the firmware runs with CONFIG_HOST_PTABLE=n on this
+    // build, so it maps the host ring through the stream tag instead.
+    p.params.buffer.pages = (kIclSOF_BufferSize + PAGE_SIZE - 1) / PAGE_SIZE;
+    p.params.buffer.size = kIclSOF_BufferSize;
+    p.params.direction = SOF_IPC_STREAM_PLAYBACK;
+    p.params.frame_fmt = SOF_IPC_FRAME_S16_LE;
+    p.params.buffer_fmt = SOF_IPC_BUFFER_INTERLEAVED;
+    p.params.rate = 48000;
+    p.params.stream_tag = (UInt16)sTag;
+    p.params.channels = 2;
+    p.params.sample_valid_bytes = 2;
+    p.params.sample_container_bytes = 2;
+    p.params.host_period_bytes = 48 * kIclSOF_BytesPerFrame;  // 1 ms
+    p.params.no_stream_position = 1;   // CoreAudio does not read FW position
+    p.params.cont_update_posn = 0;
+    p.params.ext_data_length = 0;
+
+    SInt32 err = 0;
+    IOReturn ret = ipcSend(&p, sizeof(p), &err, nullptr);
+    if (ret != kIOReturnSuccess) IOLog("IclSOFAudio: PCM_PARAMS failed (%d)\n", err);
+    return ret;
+}
+
+IOReturn IclSOFAudioDevice::ipcTrigger(UInt32 streamCmd) {
+    sof_ipc_stream s;
+    memset(&s, 0, sizeof(s));
+    s.hdr.size = sizeof(s);
+    s.hdr.cmd = SOF_IPC_GLB_STREAM_MSG | streamCmd;
+    s.comp_id = ICL_HOST_COMP_ID;
+    return ipcSend(&s, sizeof(s), nullptr, nullptr);
+}
+
+// ---- public playback entry points ----------------------------------------
 
 IOReturn IclSOFAudioDevice::startPlaybackGated() {
-    return kIOReturnUnsupported;
+    if (!hwReady) return kIOReturnNotReady;
+    if (isPlaying) return kIOReturnSuccess;
+
+    // Silence the ring before the DMA starts: it may still hold code-loader
+    // or previous-session bytes.
+    if (sharedDmaBuf) bzero(sharedDmaBuf->getBytesNoCopy(), kIclSOF_BufferSize);
+
+    IOReturn ret;
+
+    if (!pipelineUp) {
+        ret = createPlaybackPipeline();
+        if (ret != kIOReturnSuccess) {
+            setProperty("Playback", "pipeline creation failed");
+            return ret;
+        }
+    }
+
+    ret = configureSsp0();
+    if (ret != kIOReturnSuccess) { setProperty("Playback", "DAI_CONFIG failed"); return ret; }
+
+    ret = programHostStream();
+    if (ret != kIOReturnSuccess) { setProperty("Playback", "host stream setup failed"); return ret; }
+
+    ret = ipcPcmParams();
+    if (ret != kIOReturnSuccess) { setProperty("Playback", "PCM_PARAMS failed"); return ret; }
+
+    ret = ipcTrigger(SOF_IPC_STREAM_TRIG_START);
+    if (ret != kIOReturnSuccess) {
+        ipcTrigger(SOF_IPC_STREAM_PCM_FREE);
+        setProperty("Playback", "TRIG_START failed");
+        return ret;
+    }
+
+    ret = startHostStream();
+    if (ret != kIOReturnSuccess) {
+        // Unwind both sides so the next StartIO can retry cleanly.
+        ipcTrigger(SOF_IPC_STREAM_TRIG_STOP);
+        ipcTrigger(SOF_IPC_STREAM_PCM_FREE);
+        setProperty("Playback", "host DMA start failed");
+        return ret;
+    }
+
+    isPlaying = true;
+    activePlaybackHost = ICL_HOST_COMP_ID;
+    setProperty("Playback", "SSP0 running (IPC3)");
+    IOLog("IclSOFAudio: playback started\n");
+    return kIOReturnSuccess;
 }
 
 IOReturn IclSOFAudioDevice::stopPlaybackGated() {
     if (!isPlaying) return kIOReturnSuccess;
-    if (sharedDmaBuf) {
-        bzero(sharedDmaBuf->getBytesNoCopy(), kIclSOF_BufferSize);
-    }
+
+    // Linux sof_pcm_trigger(): IPC stop first, then stop the host DMA, then
+    // hw_free (PCM_FREE resets the pipeline back to READY; components stay).
+    ipcTrigger(SOF_IPC_STREAM_TRIG_STOP);
+    stopHostStream();
+    ipcTrigger(SOF_IPC_STREAM_PCM_FREE);
+
+    if (sharedDmaBuf) bzero(sharedDmaBuf->getBytesNoCopy(), kIclSOF_BufferSize);
+
     isPlaying = false;
+    activePlaybackHost = 0;
+    setProperty("Playback", "stopped");
     return kIOReturnSuccess;
 }
 
 UInt32 IclSOFAudioDevice::getSamplePosition() {
-    if (!hwReady || !isPlaying) return 0;
+    if (!hwReady || !isPlaying || !hdaBase) return 0;
     UInt32 dpib = rd32(hdaBase, HDA_VS_SDXDPIB_XBASE + HDA_VS_SDXDPIB_XINTERVAL * (UInt32)sIdx);
     return dpib / kIclSOF_BytesPerFrame;  // 4 bytes/frame (2ch S16)
 }
 
+// Stream Position In Buffer: how far into the ring the application has
+// written. Linux maps an aligned appl position of 0 to buf_size (SPIB is
+// specified as 1..buffer_size), hence the wrap.
 IOReturn IclSOFAudioDevice::updateSPIB(UInt32 byteOffset) {
-    (void)byteOffset;
-    return kIOReturnUnsupported;
+    if (!hwReady || !hdaBase || !spibCap) return kIOReturnNotReady;
+    UInt32 spib = byteOffset % kIclSOF_BufferSize;
+    if (!spib) spib = kIclSOF_BufferSize;
+    wr32(hdaBase, spibCap + 0x08 + (UInt32)sIdx * 0x08, spib);
+    return kIOReturnSuccess;
 }
 
 // ==================== Capture Control ====================

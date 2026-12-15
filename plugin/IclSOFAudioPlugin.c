@@ -117,6 +117,9 @@
 
 #endif
 
+//	Always-on error logging for failures that must not be swallowed.
+#define	LogError(inFormat, ...)	syslog(LOG_ERR, "[IclSOF] " inFormat, ## __VA_ARGS__)
+
 //==================================================================================================
 #pragma mark -
 #pragma mark IclSOF State
@@ -197,6 +200,7 @@ static bool						gStream_Output_IsActive			= true;
 //	IOKit UserClient connection to kext
 #include <IOKit/IOKitLib.h>
 static io_connect_t				gKextConnection					= 0;
+static int						gSPIBUpdateFailed				= 0;
 static void*					gSharedBuffer					= NULL;
 static mach_vm_size_t			gSharedBufferSize				= 0;
 #define kIclSOF_StartPlayback	0
@@ -3953,17 +3957,32 @@ static OSStatus	IclSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectI
 					gFlagsBufferSize = fsize;
 				}
 			}
-			//	Start playback + capture
-			IOConnectCallScalarMethod(gKextConnection, kIclSOF_StartPlayback, NULL, 0, NULL, NULL);
-			IOConnectCallScalarMethod(gKextConnection, kIclSOF_StartCapture, NULL, 0, NULL, NULL);
+			//	Start hardware playback. Unlike capture (still best-effort),
+			//	a playback failure must be reported to the HAL: otherwise the
+			//	device looks like it is running while the DSP pipeline was
+			//	never brought up and the host clock advances silently.
+			kern_return_t pkr = IOConnectCallScalarMethod(gKextConnection, kIclSOF_StartPlayback, NULL, 0, NULL, NULL);
+			if(pkr != KERN_SUCCESS)
+			{
+				LogError("IclSOF_StartIO: StartPlayback failed (0x%x)", pkr);
+				theAnswer = kAudioHardwareUnspecifiedError;
+			}
+			else
+			{
+				//	Capture is not implemented for Ice Lake yet; ignore errors.
+				IOConnectCallScalarMethod(gKextConnection, kIclSOF_StartCapture, NULL, 0, NULL, NULL);
+			}
 		}
 
-		gDevice_IOIsRunning = 1;
-		gDevice_NumberTimeStamps = 0;
-		gDevice_AnchorSampleTime = 0;
-		gDevice_AnchorHostTime = mach_absolute_time();
-		gHWClock_TotalFrames = 0;
-		gHWClock_LastDPIBFrames = 0;
+		if(theAnswer == 0)
+		{
+			gDevice_IOIsRunning = 1;
+			gDevice_NumberTimeStamps = 0;
+			gDevice_AnchorSampleTime = 0;
+			gDevice_AnchorHostTime = mach_absolute_time();
+			gHWClock_TotalFrames = 0;
+			gHWClock_LastDPIBFrames = 0;
+		}
 	}
 	else
 	{
@@ -4253,7 +4272,20 @@ static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 			//	Update SPIB to tell DMA how far we've written
 			UInt32 writeEnd = ((frameOffset + inIOBufferFrameSize) % kIclSOF_BufferFrames) * kIclSOF_BytesPerFrame;
 			uint64_t spibVal = writeEnd;
-			IOConnectCallScalarMethod(gKextConnection, kIclSOF_UpdateSPIB, &spibVal, 1, NULL, NULL);
+			kern_return_t spkr = IOConnectCallScalarMethod(gKextConnection, kIclSOF_UpdateSPIB, &spibVal, 1, NULL, NULL);
+			if(spkr != KERN_SUCCESS)
+			{
+				//	Log the transition once instead of every IO cycle.
+				if(!gSPIBUpdateFailed)
+				{
+					gSPIBUpdateFailed = 1;
+					LogError("IclSOF_WriteMix: UpdateSPIB failed (0x%x)", spkr);
+				}
+			}
+			else
+			{
+				gSPIBUpdateFailed = 0;
+			}
 		}
 	}
 
