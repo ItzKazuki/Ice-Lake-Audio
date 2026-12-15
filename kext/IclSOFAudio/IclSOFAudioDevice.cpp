@@ -570,12 +570,6 @@ bool IclSOFAudioDevice::initES8336() {
     i2cWrite8(0x58, 0x08);
     i2cWrite8(0x5A, 0x90);
 
-    // ES8326 speaker volume / output control registers (from Linux regmap)
-    i2cWrite8(0xF5, 0x96);  // SPKL Playback Volume (150)
-    i2cWrite8(0xF6, 0x94);  // SPKR Playback Volume (148)
-    i2cWrite8(0xF7, 0xFD);
-    i2cWrite8(0xFB, 0x1C);
-
     // Unmute / run state as in known-good snapshot
     i2cWrite8(0x00, 0x80);
 
@@ -584,12 +578,11 @@ bool IclSOFAudioDevice::initES8336() {
     UInt8 p0c = i2cRead8(0x0C);
     UInt8 p10 = i2cRead8(0x10);
     UInt8 p2d = i2cRead8(0x2D);
-    UInt8 pf5 = i2cRead8(0xF5);
-    UInt8 pf7 = i2cRead8(0xF7);
+    UInt8 p4d = i2cRead8(0x4D);
     char done[128];
     snprintf(done, sizeof(done),
-             "ES8326: init applied (r00=0x%02x r0c=0x%02x r10=0x%02x r2d=0x%02x rf5=0x%02x rf7=0x%02x)",
-             p00, p0c, p10, p2d, pf5, pf7);
+             "ES8326: init applied (r00=0x%02x r0c=0x%02x r10=0x%02x r2d=0x%02x r4d=0x%02x)",
+             p00, p0c, p10, p2d, p4d);
     setProperty("Codec", done);
     IOLog("IclSOFAudio: %s\n", done);
 
@@ -633,11 +626,9 @@ void IclSOFAudioDevice::setSpeakerAmp(bool enable) {
         return rd32(gpio, off);
     };
 
-    // Both pads are ACTIVE LOW per Linux gpio-sysfs.txt:
-    //   gpio-145 (GPP_D17) = speakers-enable  -> 0 = ON, 1 = OFF
-    //   gpio-130 (GPP_D2)  = headphone-enable -> 0 = ON, 1 = OFF
-    UInt32 readback = setPad(pad17Off, before, !enable);
-    UInt32 d2After  = setPad(pad2Off, d2Before, true);
+    // Test remaining untested combination: D17=1, D2=1 when active.
+    UInt32 readback = setPad(pad17Off, before, enable);
+    UInt32 d2After  = setPad(pad2Off, d2Before, enable);
 
     char prop[128];
     snprintf(prop, sizeof(prop), "D17: 0x%08x->0x%08x, D2: 0x%08x->0x%08x",

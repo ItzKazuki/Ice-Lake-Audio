@@ -8,7 +8,7 @@
 // lives in git history, not in this tree.
 
 #define SOFAUDIO_PLATFORM_NAME      "Ice Lake"
-#define SOFAUDIO_VERSION            "0.1.0b2"
+#define SOFAUDIO_VERSION            "0.1.0b3"
 
 // Ice Lake-LP audio controller and the LPSS I2C controller hosting the codec.
 // Confirmed on Infinix INBOOK X2 (ICL_IC325_200B) from Linux/ACPI reports:
