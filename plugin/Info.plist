@@ -9,7 +9,7 @@
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 	<key>CFBundleVersion</key>
-	<string>0.1.0</string>
+	<string>0.1.0b2</string>
 	<key>CFPlugInFactories</key>
 	<dict>
 		<key>1C150FAD-1CE1-4E11-8000-1C15FA001001</key>

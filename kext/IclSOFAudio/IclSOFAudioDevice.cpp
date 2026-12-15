@@ -570,6 +570,12 @@ bool IclSOFAudioDevice::initES8336() {
     i2cWrite8(0x58, 0x08);
     i2cWrite8(0x5A, 0x90);
 
+    // ES8326 speaker volume / output control registers (from Linux regmap)
+    i2cWrite8(0xF5, 0x96);  // SPKL Playback Volume (150)
+    i2cWrite8(0xF6, 0x94);  // SPKR Playback Volume (148)
+    i2cWrite8(0xF7, 0xFD);
+    i2cWrite8(0xFB, 0x1C);
+
     // Unmute / run state as in known-good snapshot
     i2cWrite8(0x00, 0x80);
 
@@ -578,18 +584,69 @@ bool IclSOFAudioDevice::initES8336() {
     UInt8 p0c = i2cRead8(0x0C);
     UInt8 p10 = i2cRead8(0x10);
     UInt8 p2d = i2cRead8(0x2D);
-    UInt8 p4d = i2cRead8(0x4D);
+    UInt8 pf5 = i2cRead8(0xF5);
+    UInt8 pf7 = i2cRead8(0xF7);
     char done[128];
     snprintf(done, sizeof(done),
-             "ES8336: init applied (r00=0x%02x r0c=0x%02x r10=0x%02x r2d=0x%02x r4d=0x%02x)",
-             p00, p0c, p10, p2d, p4d);
+             "ES8326: init applied (r00=0x%02x r0c=0x%02x r10=0x%02x r2d=0x%02x rf5=0x%02x rf7=0x%02x)",
+             p00, p0c, p10, p2d, pf5, pf7);
     setProperty("Codec", done);
     IOLog("IclSOFAudio: %s\n", done);
 
-    // NOTE: Speaker/headphone amp GPIOs (see summary) are platform GPIOs and
-    // are not driven here yet. Without asserting them (active-low), analog
-    // output may remain muted even with correct codec registers.
+    // Drive the Ice Lake-LP speaker amplifier GPIO (GPP_D17, Linux line 145,
+    // active-low) so the internal speakers unmute.
+    setSpeakerAmp(true);
     return true;
+}
+
+// Drive Ice Lake-LP PCH GPIO Community 1 (0xFD6D0000) GPP_D pad 17 (Linux
+// line 145, active-low) from DSDT.aml GPCL[3]: HOSTSW_OWN=0xB4, PADBAR=0x780.
+void IclSOFAudioDevice::setSpeakerAmp(bool enable) {
+    IOMemoryDescriptor *desc = IOMemoryDescriptor::withPhysicalAddress(
+        0xFD6D0000ULL, 0x1000, kIODirectionInOut);
+    if (!desc) {
+        setProperty("Speaker-GPIO", "withPhysicalAddress failed");
+        return;
+    }
+    IOMemoryMap *map = desc->map(kIOMapInhibitCache);
+    if (!map) {
+        desc->release();
+        setProperty("Speaker-GPIO", "map failed");
+        return;
+    }
+
+    volatile UInt8 *gpio = (volatile UInt8 *)map->getVirtualAddress();
+    const UInt32 hostswOff = 0xB4;
+    const UInt32 pad17Off = 0x0780 + 17U * 16U;  // 0x0890 (GPP_D17)
+    const UInt32 pad2Off  = 0x0780 + 2U * 16U;   // 0x07A0 (GPP_D2)
+
+    // Put pads 17 and 2 in GPIO driver mode so DW0.GPIOTXSTATE applies.
+    wr32(gpio, hostswOff, rd32(gpio, hostswOff) | (1U << 17) | (1U << 2));
+
+    UInt32 before = rd32(gpio, pad17Off);
+    UInt32 d2Before = rd32(gpio, pad2Off);
+    auto setPad = [&](UInt32 off, UInt32 cur, bool high) -> UInt32 {
+        cur &= ~((0x7U << 10) | (1U << 8) | (1U << 0));  // PMODE=0, TXEN, TX=0
+        cur |= (1U << 9);                                // RXDIS=1
+        if (high) cur |= (1U << 0);
+        wr32(gpio, off, cur);
+        return rd32(gpio, off);
+    };
+
+    // Both pads are ACTIVE LOW per Linux gpio-sysfs.txt:
+    //   gpio-145 (GPP_D17) = speakers-enable  -> 0 = ON, 1 = OFF
+    //   gpio-130 (GPP_D2)  = headphone-enable -> 0 = ON, 1 = OFF
+    UInt32 readback = setPad(pad17Off, before, !enable);
+    UInt32 d2After  = setPad(pad2Off, d2Before, true);
+
+    char prop[128];
+    snprintf(prop, sizeof(prop), "D17: 0x%08x->0x%08x, D2: 0x%08x->0x%08x",
+             before, readback, d2Before, d2After);
+    setProperty("Speaker-GPIO", prop);
+    IOLog("IclSOFAudio: Speaker-GPIO %s\n", prop);
+
+    map->release();
+    desc->release();
 }
 
 // ==================== DSP Init (called from start and wake) ====================
@@ -1042,6 +1099,7 @@ void IclSOFAudioDevice::shutdownDSPGated() {
 void IclSOFAudioDevice::shutdownForSleepGated() {
     // fastMute already guards sharedDmaBuf/i2cBase, safe if not alloc'd.
     fastMute();
+    setSpeakerAmp(false);
     // State reset only. PCI D3 (driven by IOKit PM after we return) powers
     // down DSP + HDA. Wake calls initDSP() to fully rebuild — any IPC or
     // HDA-reset polls we did here would be thrown away on wake anyway.

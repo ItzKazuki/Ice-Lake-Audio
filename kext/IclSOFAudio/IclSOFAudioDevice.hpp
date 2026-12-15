@@ -179,6 +179,7 @@ private:
     bool i2cUpdate8(UInt8 reg, UInt8 mask, UInt8 val);
     bool initCodec();
     bool initES8336();
+    void setSpeakerAmp(bool enable);
 
     // Playback shared DMA buffer
     IOBufferMemoryDescriptor *sharedDmaBuf;
