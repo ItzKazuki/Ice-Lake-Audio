@@ -29,10 +29,10 @@ clean:
 install: $(BUNDLE)
 	sudo mkdir -p /Library/Audio/Plug-Ins/HAL
 	sudo cp -r $(BUNDLE) /Library/Audio/Plug-Ins/HAL/
-	sudo launchctl kickstart -kp system/com.apple.audio.coreaudiod
+	sudo killall coreaudiod
 
 uninstall:
 	sudo rm -rf /Library/Audio/Plug-Ins/HAL/$(BUNDLE)
-	sudo launchctl kickstart -kp system/com.apple.audio.coreaudiod
+	sudo killall coreaudiod
 
 .PHONY: all clean install uninstall

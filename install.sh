@@ -62,7 +62,7 @@ else
     echo "[!!] No EFI/OC/Kexts found — copy IclSOFAudio.kext to your OC Kexts folder manually."
 fi
 
-launchctl kickstart -kp system/com.apple.audio.coreaudiod >/dev/null 2>&1 || true
+killall coreaudiod >/dev/null 2>&1 || true
 echo "[OK] coreaudiod restarted"
 
 echo ""
