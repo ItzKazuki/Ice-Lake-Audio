@@ -61,6 +61,7 @@
 //==================================================================================================
 
 //	System Includes
+#include <math.h>
 #include <CoreAudio/AudioServerPlugIn.h>
 #include <dispatch/dispatch.h>
 #include <mach/mach_time.h>
@@ -240,6 +241,19 @@ static SInt64					gCapOffsetFrames				= 0;
 // DMA/DSP-level intervention (hardware stays happy, HAL stays happy).
 static volatile uint8_t*		gFlagsBuffer					= NULL;
 static mach_vm_size_t			gFlagsBufferSize				= 0;
+
+//	Output soft limiter: samples below kIclSOF_LimitKnee pass unchanged; above
+//	it they are compressed smoothly towards full scale instead of hard-clipping.
+//	This replaces the old fixed x0.25 (-12 dB) output attenuation.
+#define kIclSOF_LimitKnee		0.85f
+static inline Float32 IclSOF_SoftLimit(Float32 v)
+{
+	Float32 a = fabsf(v);
+	if(a <= kIclSOF_LimitKnee) return v;
+	const Float32 range = 1.0f - kIclSOF_LimitKnee;
+	Float32 y = kIclSOF_LimitKnee + range * tanhf((a - kIclSOF_LimitKnee) / range);
+	return (v < 0.0f) ? -y : y;
+}
 
 static const Float32			kVolume_MinDB					= -96.0;
 static const Float32			kVolume_MaxDB					= 6.0;
@@ -4389,14 +4403,12 @@ static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 			//	Convert Float32 interleaved → S16 interleaved, apply volume/mute
 			const Float32 *src = (const Float32 *)ioMainBuffer;
 			int16_t *dst = (int16_t *)gSharedBuffer;
-			Float32 gain = gMute_Output_Master_Value ? 0.0f : gVolume_Output_Master_Value * 0.25f;
+			Float32 gain = gMute_Output_Master_Value ? 0.0f : gVolume_Output_Master_Value;
 
 			//	First part (from frameOffset to end or buffer boundary)
 			for(UInt32 i = 0; i < firstPart * 2; i++)
 			{
-				Float32 v = src[i] * gain;
-				if(v > 1.0f) v = 1.0f;
-				if(v < -1.0f) v = -1.0f;
+				Float32 v = IclSOF_SoftLimit(src[i] * gain);
 				dst[frameOffset * 2 + i] = (int16_t)(v * 32767.0f);
 			}
 
@@ -4406,9 +4418,7 @@ static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 				src += firstPart * 2;
 				for(UInt32 i = 0; i < secondPart * 2; i++)
 				{
-					Float32 v = src[i] * gain;
-					if(v > 1.0f) v = 1.0f;
-					if(v < -1.0f) v = -1.0f;
+					Float32 v = IclSOF_SoftLimit(src[i] * gain);
 					dst[i] = (int16_t)(v * 32767.0f);
 				}
 			}
