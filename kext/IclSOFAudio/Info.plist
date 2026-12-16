@@ -15,11 +15,11 @@
 	<key>CFBundlePackageType</key>
 	<string>KEXT</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0b5</string>
+	<string>0.1.0b6</string>
 	<key>CFBundleVersion</key>
-	<string>0.1.0b5</string>
+	<string>0.1.0b6</string>
 	<key>OSBundleCompatibleVersion</key>
-	<string>0.1.0b5</string>
+	<string>0.1.0b6</string>
 	<key>OSBundleRequired</key>
 	<string>Root</string>
 	<key>OSBundleLibraries</key>

@@ -213,6 +213,19 @@ private:
     void codecCaptureStart();
     void codecCaptureStop();
     void capUnmuteStep();
+
+    // Playback anti-pop sequencing. While idle the ES8326 DAC is muted (reg
+    // 0x14 = 0x03) and the speaker amp GPIO is off. After playback has fully
+    // started (SSP0 clocks + host DMA running) a workloop timer unmutes the
+    // DAC and then enables the amp; nothing blocks StartIO, so the HAL's
+    // anchor time stays aligned with DPIB. On stop: amp off, DAC mute, then
+    // stream teardown.
+    IOTimerEventSource *playUnmuteTimer;
+    int playUnmuteStage;              // 0 idle/done, 1 = DAC unmute due, 2 = amp on due
+    bool speakerAmpOn;
+    void applyOutputGpio();
+    void playUnmuteStep();
+    static void sPlayUnmuteTimerFired(OSObject *owner, IOTimerEventSource *sender);
     static void sCapUnmuteTimerFired(OSObject *owner, IOTimerEventSource *sender);
     void setAudioGpio(bool spkHigh, bool hpHigh);
     void setSpeakerAmp(bool enable);
