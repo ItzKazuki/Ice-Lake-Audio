@@ -1,5 +1,5 @@
-#include "IclSOFAudioDevice.hpp"
-#include "IclSOFAudioIPC.hpp"
+#include "IceLakeAudioDevice.hpp"
+#include "IceLakeAudioIPC.hpp"
 #include <IOKit/IOLib.h>
 #include <IOKit/IOBufferMemoryDescriptor.h>
 #include <libkern/libkern.h>
@@ -8,8 +8,8 @@
 extern "C" kern_return_t SOFAUDIO_KMOD_START(kmod_info_t *ki, void *data);
 extern "C" kern_return_t SOFAUDIO_KMOD_STOP(kmod_info_t *ki, void *data);
 __attribute__((visibility("default")))
-KMOD_EXPLICIT_DECL(com.hackintosh.IclSOFAudio, SOFAUDIO_VERSION,
-                   IclSOFAudio_start, IclSOFAudio_stop)
+KMOD_EXPLICIT_DECL(com.hackintosh.IceLakeAudio, SOFAUDIO_VERSION,
+                   IceLakeAudio_start, IceLakeAudio_stop)
 kern_return_t SOFAUDIO_KMOD_START(kmod_info_t *ki, void *data) { return KERN_SUCCESS; }
 kern_return_t SOFAUDIO_KMOD_STOP(kmod_info_t *ki, void *data) { return KERN_SUCCESS; }
 
@@ -175,7 +175,7 @@ struct HdaBdlEntry {
     UInt32 addrLow, addrHigh, size, ioc;
 } __attribute__((packed));
 
-OSDefineMetaClassAndStructors(IclSOFAudioDevice, IOService)
+OSDefineMetaClassAndStructors(IceLakeAudioDevice, IOService)
 
 // ========== Register helpers ==========
 static inline UInt32 rd32(volatile UInt8 *b, UInt32 o) { return *(volatile UInt32*)(b+o); }
@@ -211,7 +211,7 @@ static IOPMPowerState sPowerStates[2] = {
 
 // ========== IOService ==========
 
-bool IclSOFAudioDevice::init(OSDictionary *d) {
+bool IceLakeAudioDevice::init(OSDictionary *d) {
     if (!IOService::init(d)) return false;
     pciDevice = nullptr; hdaBarMap = nullptr; dspBarMap = nullptr;
     hdaBase = nullptr; dspBase = nullptr;
@@ -233,11 +233,11 @@ bool IclSOFAudioDevice::init(OSDictionary *d) {
     return true;
 }
 
-void IclSOFAudioDevice::free() {
+void IceLakeAudioDevice::free() {
     IOService::free();
 }
 
-IOService *IclSOFAudioDevice::probe(IOService *provider, SInt32 *score) {
+IOService *IceLakeAudioDevice::probe(IOService *provider, SInt32 *score) {
     if (!IOService::probe(provider, score)) return nullptr;
     IOPCIDevice *pci = OSDynamicCast(IOPCIDevice, provider);
     if (!pci) return nullptr;
@@ -246,7 +246,7 @@ IOService *IclSOFAudioDevice::probe(IOService *provider, SInt32 *score) {
     return this;
 }
 
-bool IclSOFAudioDevice::start(IOService *provider) {
+bool IceLakeAudioDevice::start(IOService *provider) {
     if (!IOService::start(provider)) return false;
     pciDevice = OSDynamicCast(IOPCIDevice, provider);
     if (!pciDevice) return false;
@@ -334,7 +334,7 @@ bool IclSOFAudioDevice::start(IOService *provider) {
             gIOGeneralInterest, &sPowerInterestHandler, this, nullptr);
     }
 
-    // Coordination flag page (see kIclSOF_MemFlags). One 4 KiB page, zero
+    // Coordination flag page (see kIceLake_MemFlags). One 4 KiB page, zero
     // initialised. Page-aligned for cheap plugin-side mmap semantics.
     flagsBuf = IOBufferMemoryDescriptor::inTaskWithOptions(
         kernel_task, kIODirectionInOut, PAGE_SIZE, PAGE_SIZE);
@@ -355,7 +355,7 @@ fail:
 
 // ==================== I2C + platform codec ====================
 
-bool IclSOFAudioDevice::initI2C() {
+bool IceLakeAudioDevice::initI2C() {
     // Find the platform LPSS I2C controller that hosts the ES8336 codec.
     // Infinix INBOOK X2 (ICL): I2C2 = 8086:34ea (00:15.2), addr 0x19
     // (confirmed from Linux i2c-ESSX8326:00 and ACPI DSDT I2C2/ESSX).
@@ -434,7 +434,7 @@ bool IclSOFAudioDevice::initI2C() {
     return true;
 }
 
-bool IclSOFAudioDevice::i2cWrite8(UInt8 reg, UInt8 val) {
+bool IceLakeAudioDevice::i2cWrite8(UInt8 reg, UInt8 val) {
     if (!i2cBase) return false;
     // Clear any pending errors
     rd32(i2cBase, DW_IC_CLR_TX_ABRT);
@@ -456,7 +456,7 @@ bool IclSOFAudioDevice::i2cWrite8(UInt8 reg, UInt8 val) {
     return ok;
 }
 
-UInt8 IclSOFAudioDevice::i2cRead8(UInt8 reg) {
+UInt8 IceLakeAudioDevice::i2cRead8(UInt8 reg) {
     if (!i2cBase) return 0xFF;
     rd32(i2cBase, DW_IC_CLR_TX_ABRT);
     rd32(i2cBase, DW_IC_CLR_INTR);
@@ -478,18 +478,18 @@ UInt8 IclSOFAudioDevice::i2cRead8(UInt8 reg) {
     return (UInt8)rd32(i2cBase, DW_IC_DATA_CMD);
 }
 
-bool IclSOFAudioDevice::i2cUpdate8(UInt8 reg, UInt8 mask, UInt8 val) {
+bool IceLakeAudioDevice::i2cUpdate8(UInt8 reg, UInt8 mask, UInt8 val) {
     UInt8 cur = i2cRead8(reg);
     UInt8 next = (cur & ~mask) | (val & mask);
     if (next == cur) return true;
     return i2cWrite8(reg, next);
 }
 
-bool IclSOFAudioDevice::initCodec() {
+bool IceLakeAudioDevice::initCodec() {
     return initES8336();
 }
 
-bool IclSOFAudioDevice::initES8336() {
+bool IceLakeAudioDevice::initES8336() {
     if (!initI2C()) return false;
 
     // Probe codec identity/state over I2C (8-bit reg / 8-bit val).
@@ -511,7 +511,7 @@ bool IclSOFAudioDevice::initES8336() {
              "probe reg00=0x%02x reg01=0x%02x reg4d=0x%02x reg53=0x%02x",
              r00, r01, r4d, r53);
     setProperty("Codec-Probe", probe);
-    IOLog("IclSOFAudio: ES8336 %s\n", probe);
+    IOLog("IceLakeAudio: ES8336 %s\n", probe);
 
     // Basic sanity: on this board the codec responds with non-0xff values and
     // reg 0x00 reads 0x80 when present. Abort if the bus is floating.
@@ -631,7 +631,7 @@ bool IclSOFAudioDevice::initES8336() {
              "ES8326: init applied (r00=0x%02x r0c=0x%02x r10=0x%02x r2d=0x%02x r4d=0x%02x)",
              p00, p0c, p10, p2d, p4d);
     setProperty("Codec", done);
-    IOLog("IclSOFAudio: %s\n", done);
+    IOLog("IceLakeAudio: %s\n", done);
 
     // Speaker amplifier (GPP_D17) stays off until playback is running; see
     // playUnmuteStep(). Switching it on with the DAC idle and no SSP clock
@@ -643,7 +643,7 @@ bool IclSOFAudioDevice::initES8336() {
 
 // Drive Ice Lake-LP PCH GPIO Community 1 (0xFD6D0000) GPP_D pad 17 (Linux
 // line 145, active-low) from DSDT.aml GPCL[3]: HOSTSW_OWN=0xB4, PADBAR=0x780.
-void IclSOFAudioDevice::setAudioGpio(bool spkHigh, bool hpHigh) {
+void IceLakeAudioDevice::setAudioGpio(bool spkHigh, bool hpHigh) {
     IOMemoryDescriptor *desc = IOMemoryDescriptor::withPhysicalAddress(
         0xFD6D0000ULL, 0x1000, kIODirectionInOut);
     if (!desc) {
@@ -682,19 +682,19 @@ void IclSOFAudioDevice::setAudioGpio(bool spkHigh, bool hpHigh) {
     snprintf(prop, sizeof(prop), "D17: 0x%08x->0x%08x, D2: 0x%08x->0x%08x",
              before, readback, d2Before, d2After);
     setProperty("Speaker-GPIO", prop);
-    IOLog("IclSOFAudio: Speaker-GPIO %s\n", prop);
+    IOLog("IceLakeAudio: Speaker-GPIO %s\n", prop);
 
     map->release();
     desc->release();
 }
 
-void IclSOFAudioDevice::setSpeakerAmp(bool enable) {
+void IceLakeAudioDevice::setSpeakerAmp(bool enable) {
     setAudioGpio(enable, enable);
 }
 
 // Read Ice Lake-LP PCH GPIO Community 1 (0xFD6D0000) GPP_D pad 1 (0x0790,
 // Linux gpio-129, ESSX GpioInt(0)) and ES8326 0xFB (HPDET_STA).
-UInt32 IclSOFAudioDevice::readJackGpio() {
+UInt32 IceLakeAudioDevice::readJackGpio() {
     IOMemoryDescriptor *desc = IOMemoryDescriptor::withPhysicalAddress(
         0xFD6D0000ULL, 0x1000, kIODirectionInOut);
     if (!desc) return 0;
@@ -724,14 +724,14 @@ UInt32 IclSOFAudioDevice::readJackGpio() {
         snprintf(jprop, sizeof(jprop), "GPP_D1=0x%08x(rx=%u) fb=0x%02x fc=0x%02x",
                  dw0, rx, fb, fc);
         setProperty("Jack-GPIO", jprop);
-        IOLog("IclSOFAudio: Jack-GPIO %s\n", jprop);
+        IOLog("IceLakeAudio: Jack-GPIO %s\n", jprop);
     }
     return plugged;
 }
 
 // ==================== DSP Init (called from start and wake) ====================
 
-bool IclSOFAudioDevice::initDSP() {
+bool IceLakeAudioDevice::initDSP() {
     volatile UInt8 *hda = hdaBase;
     volatile UInt8 *dsp = dspBase;
     if (!hda || !dsp) return false;
@@ -1032,12 +1032,12 @@ bool IclSOFAudioDevice::initDSP() {
                     // Audio buffer MUST be below 4GB — compressed page table uses 20-bit PFN
                     sharedDmaBuf = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(
                         kernel_task, kIOMemoryPhysicallyContiguous | kIODirectionInOut,
-                        kIclSOF_BufferSize, 0x00000000FFFFF000ULL);
+                        kIceLake_BufferSize, 0x00000000FFFFF000ULL);
                     if (sharedDmaBuf) sharedDmaBuf->prepare();
                 }
-                if (sharedDmaBuf) bzero(sharedDmaBuf->getBytesNoCopy(), kIclSOF_BufferSize);
+                if (sharedDmaBuf) bzero(sharedDmaBuf->getBytesNoCopy(), kIceLake_BufferSize);
                 if (!sharedBdlBuf) {
-                    UInt32 bdlCount = (kIclSOF_BufferSize + PAGE_SIZE - 1) / PAGE_SIZE;
+                    UInt32 bdlCount = (kIceLake_BufferSize + PAGE_SIZE - 1) / PAGE_SIZE;
                     UInt32 bdlSz = ((bdlCount * 16) + 127) & ~127U;
                     sharedBdlBuf = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
                         kIOMemoryPhysicallyContiguous | kIODirectionInOut, bdlSz, 0xFFFFFFFFFFFFFF80ULL);
@@ -1046,7 +1046,7 @@ bool IclSOFAudioDevice::initDSP() {
                         HdaBdlEntry *abdl = (HdaBdlEntry *)sharedBdlBuf->getBytesNoCopy();
                         memset(abdl, 0, bdlSz);
                         UInt64 phys = sharedDmaBuf->getPhysicalAddress();
-                        UInt32 rem = kIclSOF_BufferSize;
+                        UInt32 rem = kIceLake_BufferSize;
                         for (UInt32 i = 0; i < bdlCount && rem > 0; i++) {
                             UInt32 chunk = (rem > PAGE_SIZE) ? PAGE_SIZE : rem;
                             abdl[i].addrLow = (UInt32)(phys & 0xFFFFFFFF);
@@ -1059,12 +1059,12 @@ bool IclSOFAudioDevice::initDSP() {
                 if (!capDmaBuf) {
                     capDmaBuf = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(
                         kernel_task, kIOMemoryPhysicallyContiguous | kIODirectionInOut,
-                        kIclSOF_CapBufferSize, 0xFFFFFFFFFFFFF000ULL);
+                        kIceLake_CapBufferSize, 0xFFFFFFFFFFFFF000ULL);
                     if (capDmaBuf) capDmaBuf->prepare();
                 }
-                if (capDmaBuf) bzero(capDmaBuf->getBytesNoCopy(), kIclSOF_CapBufferSize);
+                if (capDmaBuf) bzero(capDmaBuf->getBytesNoCopy(), kIceLake_CapBufferSize);
                 if (!capBdlBuf) {
-                    UInt32 bdlCount = (kIclSOF_CapBufferSize + PAGE_SIZE - 1) / PAGE_SIZE;
+                    UInt32 bdlCount = (kIceLake_CapBufferSize + PAGE_SIZE - 1) / PAGE_SIZE;
                     UInt32 bdlSz = ((bdlCount * 16) + 127) & ~127U;
                     capBdlBuf = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
                         kIOMemoryPhysicallyContiguous | kIODirectionInOut, bdlSz, 0xFFFFFFFFFFFFFF80ULL);
@@ -1073,7 +1073,7 @@ bool IclSOFAudioDevice::initDSP() {
                         HdaBdlEntry *cbdl = (HdaBdlEntry *)capBdlBuf->getBytesNoCopy();
                         memset(cbdl, 0, bdlSz);
                         UInt64 cphys = capDmaBuf->getPhysicalAddress();
-                        UInt32 crem = kIclSOF_CapBufferSize;
+                        UInt32 crem = kIceLake_CapBufferSize;
                         for (UInt32 i = 0; i < bdlCount && crem > 0; i++) {
                             UInt32 chunk = (crem > PAGE_SIZE) ? PAGE_SIZE : crem;
                             cbdl[i].addrLow = (UInt32)(cphys & 0xFFFFFFFF);
@@ -1111,9 +1111,9 @@ done:
 
 // Fast mute: DMA-buffer bzero only. The codec DAC mute (0x14) is driven by the
 // stream start/stop anti-pop sequence, not by this path.
-void IclSOFAudioDevice::fastMute() {
+void IceLakeAudioDevice::fastMute() {
     if (sharedDmaBuf) {
-        bzero(sharedDmaBuf->getBytesNoCopy(), kIclSOF_BufferSize);
+        bzero(sharedDmaBuf->getBytesNoCopy(), kIceLake_BufferSize);
     }
 }
 
@@ -1129,20 +1129,20 @@ void IclSOFAudioDevice::fastMute() {
 // region — digital silence at the source, with zero risk to DMA/DSP state
 // (unlike a hardware SD_CTL.RUN clear, which crashed the DSP via the HAL's
 // StopIO/StartIO/PCM_PARAMS storm).
-void IclSOFAudioDevice::handleClamshellChangeGated(bool closed) {
+void IceLakeAudioDevice::handleClamshellChangeGated(bool closed) {
     if (flagsBuf) {
         uint8_t *f = (uint8_t *)flagsBuf->getBytesNoCopy();
-        f[kIclSOF_FlagOff_ClamshellMuted] = closed ? 1 : 0;
+        f[kIceLake_FlagOff_ClamshellMuted] = closed ? 1 : 0;
     }
 }
 
-IOReturn IclSOFAudioDevice::s_handleClamshellChange(OSObject *o, void *closedArg, void *, void *, void *) {
+IOReturn IceLakeAudioDevice::s_handleClamshellChange(OSObject *o, void *closedArg, void *, void *, void *) {
     bool closed = ((uintptr_t)closedArg & 0x1) != 0;
-    static_cast<IclSOFAudioDevice *>(o)->handleClamshellChangeGated(closed);
+    static_cast<IceLakeAudioDevice *>(o)->handleClamshellChangeGated(closed);
     return kIOReturnSuccess;
 }
 
-void IclSOFAudioDevice::shutdownDSPGated() {
+void IceLakeAudioDevice::shutdownDSPGated() {
     if (!hdaBase || !dspBase) return;
 
     // Silence first, teardown second — prevents the DMA-ring-loop artefact.
@@ -1178,7 +1178,7 @@ void IclSOFAudioDevice::shutdownDSPGated() {
 }
 
 // Fast, MMIO-poll-free sleep teardown. See header for rationale.
-void IclSOFAudioDevice::shutdownForSleepGated() {
+void IceLakeAudioDevice::shutdownForSleepGated() {
     // fastMute already guards sharedDmaBuf/i2cBase, safe if not alloc'd.
     fastMute();
     setSpeakerAmp(false);
@@ -1195,7 +1195,7 @@ void IclSOFAudioDevice::shutdownForSleepGated() {
     isCapturing = false;
 }
 
-IOReturn IclSOFAudioDevice::setPowerStateGated(unsigned long powerStateOrdinal) {
+IOReturn IceLakeAudioDevice::setPowerStateGated(unsigned long powerStateOrdinal) {
     if (powerStateOrdinal == 0) {
         // Sleep — use the fast path to prevent MMIO hang-on-sleep.
         shutdownForSleepGated();
@@ -1215,11 +1215,11 @@ IOReturn IclSOFAudioDevice::setPowerStateGated(unsigned long powerStateOrdinal) 
     return kIOPMAckImplied;
 }
 
-IOReturn IclSOFAudioDevice::s_setPowerState(OSObject *o, void *a0, void *, void *, void *) {
-    return static_cast<IclSOFAudioDevice *>(o)->setPowerStateGated((unsigned long)(uintptr_t)a0);
+IOReturn IceLakeAudioDevice::s_setPowerState(OSObject *o, void *a0, void *, void *, void *) {
+    return static_cast<IceLakeAudioDevice *>(o)->setPowerStateGated((unsigned long)(uintptr_t)a0);
 }
 
-IOReturn IclSOFAudioDevice::setPowerState(unsigned long powerStateOrdinal, IOService *whatDevice) {
+IOReturn IceLakeAudioDevice::setPowerState(unsigned long powerStateOrdinal, IOService *whatDevice) {
     if (!commandGate) return setPowerStateGated(powerStateOrdinal);
     return commandGate->runAction(&s_setPowerState, (void *)(uintptr_t)powerStateOrdinal);
 }
@@ -1227,11 +1227,11 @@ IOReturn IclSOFAudioDevice::setPowerState(unsigned long powerStateOrdinal, IOSer
 // System-wide power messages arrive BEFORE setPowerState — use the WillSleep
 // hook to pre-mute while userspace is still alive, minimising the audible
 // DMA-loop window.
-void IclSOFAudioDevice::handleWillSleepGated() {
+void IceLakeAudioDevice::handleWillSleepGated() {
     fastMute();
 }
-IOReturn IclSOFAudioDevice::s_handleWillSleep(OSObject *o, void *, void *, void *, void *) {
-    static_cast<IclSOFAudioDevice *>(o)->handleWillSleepGated();
+IOReturn IceLakeAudioDevice::s_handleWillSleep(OSObject *o, void *, void *, void *, void *) {
+    static_cast<IceLakeAudioDevice *>(o)->handleWillSleepGated();
     return kIOReturnSuccess;
 }
 
@@ -1241,10 +1241,10 @@ IOReturn IclSOFAudioDevice::s_handleWillSleep(OSObject *o, void *, void *, void 
 // delivers kIOMessageSystemWillSleep and kIOPMMessageClamshellStateChange.
 // Returning kIOReturnSuccess is required for WillSleep (otherwise PM waits
 // its full timeout before proceeding).
-IOReturn IclSOFAudioDevice::sPowerInterestHandler(void *target, void *refCon,
+IOReturn IceLakeAudioDevice::sPowerInterestHandler(void *target, void *refCon,
     UInt32 messageType, IOService *provider, void *messageArg, vm_size_t argSize)
 {
-    IclSOFAudioDevice *self = static_cast<IclSOFAudioDevice *>(target);
+    IceLakeAudioDevice *self = static_cast<IceLakeAudioDevice *>(target);
     if (!self) return kIOReturnSuccess;
     if (messageType == kIOMessageSystemWillSleep) {
         if (self->commandGate) self->commandGate->runAction(&s_handleWillSleep);
@@ -1257,7 +1257,7 @@ IOReturn IclSOFAudioDevice::sPowerInterestHandler(void *target, void *refCon,
     return kIOReturnSuccess;
 }
 
-void IclSOFAudioDevice::stop(IOService *provider) {
+void IceLakeAudioDevice::stop(IOService *provider) {
     if (powerNotifier) {
         powerNotifier->remove();
         powerNotifier = nullptr;
@@ -1301,7 +1301,7 @@ void IclSOFAudioDevice::stop(IOService *provider) {
 
 // ==================== Playback Control (called by UserClient) ====================
 //
-// Playback graph (built over IPC3, see IclSOFAudioIPC.hpp):
+// Playback graph (built over IPC3, see IceLakeAudioIPC.hpp):
 //
 //   HOST(2) -> BUFFER(3) -> DAI SSP0(4), pipeline 1
 //
@@ -1314,13 +1314,13 @@ void IclSOFAudioDevice::stop(IOService *provider) {
 
 // ---- mailbox / IPC helpers ------------------------------------------------
 
-void IclSOFAudioDevice::mboxWrite(UInt32 off, const void *src, UInt32 size) {
+void IceLakeAudioDevice::mboxWrite(UInt32 off, const void *src, UInt32 size) {
     volatile UInt8 *dst = dspBase + off;
     const UInt8 *s = (const UInt8 *)src;
     for (UInt32 i = 0; i < size; i++) dst[i] = s[i];
 }
 
-void IclSOFAudioDevice::mboxRead(UInt32 off, void *dst, UInt32 size) {
+void IceLakeAudioDevice::mboxRead(UInt32 off, void *dst, UInt32 size) {
     const volatile UInt8 *src = dspBase + off;
     UInt8 *d = (UInt8 *)dst;
     for (UInt32 i = 0; i < size; i++) d[i] = src[i];
@@ -1330,7 +1330,7 @@ void IclSOFAudioDevice::mboxRead(UInt32 off, void *dst, UInt32 size) {
 // (HIPCTDA) are write-1-to-clear on this controller, matching Linux
 // cnl_ipc_host_done(). The firmware will not deliver another notification
 // (including our IPC replies) until this ack is seen.
-void IclSOFAudioDevice::ipcAckDspMessage() {
+void IceLakeAudioDevice::ipcAckDspMessage() {
     if (rd32(dspBase, IPC_HIPCTDR) & IPC_BUSY) {
         wr32(dspBase, IPC_HIPCTDR, rd32(dspBase, IPC_HIPCTDR) | IPC_BUSY);
         wr32(dspBase, IPC_HIPCTDA, rd32(dspBase, IPC_HIPCTDA) | IPC_DONE);
@@ -1343,7 +1343,7 @@ void IclSOFAudioDevice::ipcAckDspMessage() {
 // HIPCIDR.BUSY; the firmware raises HIPCIDA.DONE when the reply has been
 // written back into the DOWNBOX. Replies echo the request cmd in their
 // header, and carry the negative errno at offset 8.
-IOReturn IclSOFAudioDevice::ipcSend(const void *msg, UInt32 size, SInt32 *outError, UInt32 *outCompId) {
+IOReturn IceLakeAudioDevice::ipcSend(const void *msg, UInt32 size, SInt32 *outError, UInt32 *outCompId) {
     if (outError) *outError = 0;
     if (outCompId) *outCompId = 0;
     if (!hwReady || !dspBase || !hostBoxOff) return kIOReturnNotReady;
@@ -1371,7 +1371,7 @@ IOReturn IclSOFAudioDevice::ipcSend(const void *msg, UInt32 size, SInt32 *outErr
                  rd32(dspBase, IPC_HIPCTDA), rd32(dspBase, ROM_STATUS) & 0xFFFFFF,
                  rd32(dspBase, hostBoxOff), rd32(dspBase, hostBoxOff + 4));
         setProperty("IPC-Diag", diag);
-        IOLog("IclSOFAudio: IPC %s\n", diag);
+        IOLog("IceLakeAudio: IPC %s\n", diag);
         return kIOReturnTimeout;
     }
 
@@ -1395,15 +1395,15 @@ IOReturn IclSOFAudioDevice::ipcSend(const void *msg, UInt32 size, SInt32 *outErr
     setProperty("IPC-Diag", diag);
 
     if (!cmdOk) {
-        IOLog("IclSOFAudio: IPC %s\n", diag);
+        IOLog("IceLakeAudio: IPC %s\n", diag);
         return kIOReturnError;
     }
     if (rSize < sizeof(sof_ipc_reply)) {
-        IOLog("IclSOFAudio: IPC %s\n", diag);
+        IOLog("IceLakeAudio: IPC %s\n", diag);
         return kIOReturnError;
     }
     if (rErr < 0) {
-        IOLog("IclSOFAudio: IPC %s\n", diag);
+        IOLog("IceLakeAudio: IPC %s\n", diag);
         return kIOReturnError;
     }
     return kIOReturnSuccess;
@@ -1411,7 +1411,7 @@ IOReturn IclSOFAudioDevice::ipcSend(const void *msg, UInt32 size, SInt32 *outErr
 
 // ---- pipeline construction ------------------------------------------------
 
-IOReturn IclSOFAudioDevice::createPlaybackPipeline() {
+IOReturn IceLakeAudioDevice::createPlaybackPipeline() {
     SInt32 err = 0;
     IOReturn ret;
 
@@ -1434,7 +1434,7 @@ IOReturn IclSOFAudioDevice::createPlaybackPipeline() {
         p.time_domain = SOF_TIME_DOMAIN_DMA;
         ret = ipcSend(&p, sizeof(p), &err, nullptr);
         if (ret != kIOReturnSuccess) {
-            IOLog("IclSOFAudio: PIPE_NEW failed (%d)\n", err);
+            IOLog("IceLakeAudio: PIPE_NEW failed (%d)\n", err);
             return ret;
         }
     }
@@ -1456,7 +1456,7 @@ IOReturn IclSOFAudioDevice::createPlaybackPipeline() {
         c.direction = SOF_IPC_STREAM_PLAYBACK;
         ret = ipcSend(&c, sizeof(c), &err, nullptr);
         if (ret != kIOReturnSuccess) {
-            IOLog("IclSOFAudio: COMP_NEW(host) failed (%d)\n", err);
+            IOLog("IceLakeAudio: COMP_NEW(host) failed (%d)\n", err);
             return ret;
         }
     }
@@ -1477,7 +1477,7 @@ IOReturn IclSOFAudioDevice::createPlaybackPipeline() {
         b.flags = 0;
         ret = ipcSend(&b, sizeof(b), &err, nullptr);
         if (ret != kIOReturnSuccess) {
-            IOLog("IclSOFAudio: BUFFER_NEW failed (%d)\n", err);
+            IOLog("IceLakeAudio: BUFFER_NEW failed (%d)\n", err);
             return ret;
         }
     }
@@ -1502,7 +1502,7 @@ IOReturn IclSOFAudioDevice::createPlaybackPipeline() {
         d.type = SOF_DAI_INTEL_SSP;
         ret = ipcSend(&d, sizeof(d), &err, nullptr);
         if (ret != kIOReturnSuccess) {
-            IOLog("IclSOFAudio: COMP_NEW(dai) failed (%d)\n", err);
+            IOLog("IceLakeAudio: COMP_NEW(dai) failed (%d)\n", err);
             return ret;
         }
     }
@@ -1522,7 +1522,7 @@ IOReturn IclSOFAudioDevice::createPlaybackPipeline() {
             cn.sink_id = links[i][1];
             ret = ipcSend(&cn, sizeof(cn), &err, nullptr);
             if (ret != kIOReturnSuccess) {
-                IOLog("IclSOFAudio: CONNECT %u->%u failed (%d)\n",
+                IOLog("IceLakeAudio: CONNECT %u->%u failed (%d)\n",
                       links[i][0], links[i][1], err);
                 return ret;
             }
@@ -1539,13 +1539,13 @@ IOReturn IclSOFAudioDevice::createPlaybackPipeline() {
         r.comp_id = ICL_PIPE_COMP_ID;
         ret = ipcSend(&r, sizeof(r), &err, nullptr);
         if (ret != kIOReturnSuccess) {
-            IOLog("IclSOFAudio: PIPE_COMPLETE failed (%d)\n", err);
+            IOLog("IceLakeAudio: PIPE_COMPLETE failed (%d)\n", err);
             return ret;
         }
     }
 
     pipelineUp = true;
-    IOLog("IclSOFAudio: playback pipeline up\n");
+    IOLog("IceLakeAudio: playback pipeline up\n");
     return kIOReturnSuccess;
 }
 
@@ -1557,7 +1557,7 @@ IOReturn IclSOFAudioDevice::createPlaybackPipeline() {
 // clks_control = 0x1c has neither MCLK_ES nor BCLK_ES set, so DAI_CONFIG
 // does not start the clocks; the SSP port is enabled by ssp_start() on
 // STREAM_TRIG_START.
-IOReturn IclSOFAudioDevice::configureSsp0() {
+IOReturn IceLakeAudioDevice::configureSsp0() {
     sof_ipc_dai_config d;
     memset(&d, 0, sizeof(d));
     d.hdr.size = sizeof(d);
@@ -1586,7 +1586,7 @@ IOReturn IclSOFAudioDevice::configureSsp0() {
 
     SInt32 err = 0;
     IOReturn ret = ipcSend(&d, sizeof(d), &err, nullptr);
-    if (ret != kIOReturnSuccess) IOLog("IclSOFAudio: DAI_CONFIG failed (%d)\n", err);
+    if (ret != kIOReturnSuccess) IOLog("IceLakeAudio: DAI_CONFIG failed (%d)\n", err);
     return ret;
 }
 
@@ -1595,7 +1595,7 @@ IOReturn IclSOFAudioDevice::configureSsp0() {
 // Program the host stream descriptor (BAR0) for the shared audio ring. The
 // DSP host gateway channel (index stream_tag-1) is coupled to this stream,
 // but the host side owns the ring buffer (BDL) mapping.
-IOReturn IclSOFAudioDevice::programHostStream() {
+IOReturn IceLakeAudioDevice::programHostStream() {
     if (!hwReady || !hdaBase) return kIOReturnNotReady;
     if (!sharedDmaBuf || !sharedBdlBuf) return kIOReturnNoResources;
 
@@ -1617,8 +1617,8 @@ IOReturn IclSOFAudioDevice::programHostStream() {
 
     // 48 kHz / 16-bit / 2ch, 16 BDL entries of 4 KiB = 64 KiB ring.
     wr16(hdaBase, sdOff + SD_REG_FMT, 0x11);
-    wr32(hdaBase, sdOff + SD_REG_CBL, kIclSOF_BufferSize);
-    wr16(hdaBase, sdOff + SD_REG_LVI, (UInt16)((kIclSOF_BufferSize / PAGE_SIZE) - 1));
+    wr32(hdaBase, sdOff + SD_REG_CBL, kIceLake_BufferSize);
+    wr16(hdaBase, sdOff + SD_REG_LVI, (UInt16)((kIceLake_BufferSize / PAGE_SIZE) - 1));
     wr32(hdaBase, sdOff + SD_REG_BDLPL, (UInt32)(bdlPhys & 0xFFFFFFFF));
     wr32(hdaBase, sdOff + SD_REG_BDLPU, (UInt32)(bdlPhys >> 32));
     wr8(hdaBase, sdOff + SD_REG_STS, 0x1C);
@@ -1627,7 +1627,7 @@ IOReturn IclSOFAudioDevice::programHostStream() {
     // SPIB is only honoured if the stream's SPBFCCTL bit is enabled; the
     // plugin updates it on every WriteMix cycle regardless.
     if (spibCap) {
-        wr32(hdaBase, spibCap + 0x08 + (UInt32)sIdx * 0x08, kIclSOF_BufferSize);
+        wr32(hdaBase, spibCap + 0x08 + (UInt32)sIdx * 0x08, kIceLake_BufferSize);
     }
 
     // Interrupt-on-completion bits are enabled here; RUN is set separately.
@@ -1635,7 +1635,7 @@ IOReturn IclSOFAudioDevice::programHostStream() {
     return kIOReturnSuccess;
 }
 
-IOReturn IclSOFAudioDevice::startHostStream() {
+IOReturn IceLakeAudioDevice::startHostStream() {
     if (!hwReady || !hdaBase) return kIOReturnNotReady;
 
     UInt32 sdOff = sd;
@@ -1645,13 +1645,13 @@ IOReturn IclSOFAudioDevice::startHostStream() {
     wr8(hdaBase, sdOff, (UInt8)(rd8(hdaBase, sdOff) | SD_CTL_RUN | 0x1C));
 
     if (!poll32(hdaBase, sdOff, SD_CTL_RUN, SD_CTL_RUN, 50000)) {
-        IOLog("IclSOFAudio: host stream %d failed to start\n", sIdx);
+        IOLog("IceLakeAudio: host stream %d failed to start\n", sIdx);
         return kIOReturnTimeout;
     }
     return kIOReturnSuccess;
 }
 
-IOReturn IclSOFAudioDevice::stopHostStream() {
+IOReturn IceLakeAudioDevice::stopHostStream() {
     if (!hwReady || !hdaBase) return kIOReturnSuccess;
 
     UInt32 sdOff = sd;
@@ -1665,7 +1665,7 @@ IOReturn IclSOFAudioDevice::stopHostStream() {
 
 // ---- stream commands -----------------------------------------------------
 
-IOReturn IclSOFAudioDevice::ipcPcmParams() {
+IOReturn IceLakeAudioDevice::ipcPcmParams() {
     sof_ipc_pcm_params p;
     memset(&p, 0, sizeof(p));
     p.hdr.size = sizeof(p);
@@ -1674,8 +1674,8 @@ IOReturn IclSOFAudioDevice::ipcPcmParams() {
     p.params.hdr.size = sizeof(sof_ipc_stream_params);
     // phy_addr = 0: the firmware runs with CONFIG_HOST_PTABLE=n on this
     // build, so it maps the host ring through the stream tag instead.
-    p.params.buffer.pages = (kIclSOF_BufferSize + PAGE_SIZE - 1) / PAGE_SIZE;
-    p.params.buffer.size = kIclSOF_BufferSize;
+    p.params.buffer.pages = (kIceLake_BufferSize + PAGE_SIZE - 1) / PAGE_SIZE;
+    p.params.buffer.size = kIceLake_BufferSize;
     p.params.direction = SOF_IPC_STREAM_PLAYBACK;
     p.params.frame_fmt = SOF_IPC_FRAME_S16_LE;
     p.params.buffer_fmt = SOF_IPC_BUFFER_INTERLEAVED;
@@ -1684,18 +1684,18 @@ IOReturn IclSOFAudioDevice::ipcPcmParams() {
     p.params.channels = 2;
     p.params.sample_valid_bytes = 2;
     p.params.sample_container_bytes = 2;
-    p.params.host_period_bytes = 48 * kIclSOF_BytesPerFrame;  // 1 ms
+    p.params.host_period_bytes = 48 * kIceLake_BytesPerFrame;  // 1 ms
     p.params.no_stream_position = 1;   // CoreAudio does not read FW position
     p.params.cont_update_posn = 0;
     p.params.ext_data_length = 0;
 
     SInt32 err = 0;
     IOReturn ret = ipcSend(&p, sizeof(p), &err, nullptr);
-    if (ret != kIOReturnSuccess) IOLog("IclSOFAudio: PCM_PARAMS failed (%d)\n", err);
+    if (ret != kIOReturnSuccess) IOLog("IceLakeAudio: PCM_PARAMS failed (%d)\n", err);
     return ret;
 }
 
-IOReturn IclSOFAudioDevice::ipcTrigger(UInt32 streamCmd) {
+IOReturn IceLakeAudioDevice::ipcTrigger(UInt32 streamCmd) {
     sof_ipc_stream s;
     memset(&s, 0, sizeof(s));
     s.hdr.size = sizeof(s);
@@ -1706,13 +1706,13 @@ IOReturn IclSOFAudioDevice::ipcTrigger(UInt32 streamCmd) {
 
 // ---- public playback entry points ----------------------------------------
 
-IOReturn IclSOFAudioDevice::startPlaybackGated() {
+IOReturn IceLakeAudioDevice::startPlaybackGated() {
     if (!hwReady) return kIOReturnNotReady;
     if (isPlaying) return kIOReturnSuccess;
 
     // Silence the ring before the DMA starts: it may still hold code-loader
     // or previous-session bytes.
-    if (sharedDmaBuf) bzero(sharedDmaBuf->getBytesNoCopy(), kIclSOF_BufferSize);
+    if (sharedDmaBuf) bzero(sharedDmaBuf->getBytesNoCopy(), kIceLake_BufferSize);
 
     IOReturn ret;
 
@@ -1762,11 +1762,11 @@ IOReturn IclSOFAudioDevice::startPlaybackGated() {
         playUnmuteStep();
     }
     setProperty("Playback", "SSP0 running (IPC3)");
-    IOLog("IclSOFAudio: playback started\n");
+    IOLog("IceLakeAudio: playback started\n");
     return kIOReturnSuccess;
 }
 
-IOReturn IclSOFAudioDevice::stopPlaybackGated() {
+IOReturn IceLakeAudioDevice::stopPlaybackGated() {
     if (!isPlaying) return kIOReturnSuccess;
 
     // Anti-pop: amp off, DAC mute, let the output settle, then stop SSP0.
@@ -1784,7 +1784,7 @@ IOReturn IclSOFAudioDevice::stopPlaybackGated() {
     stopHostStream();
     ipcTrigger(SOF_IPC_STREAM_PCM_FREE);
 
-    if (sharedDmaBuf) bzero(sharedDmaBuf->getBytesNoCopy(), kIclSOF_BufferSize);
+    if (sharedDmaBuf) bzero(sharedDmaBuf->getBytesNoCopy(), kIceLake_BufferSize);
 
     isPlaying = false;
     activePlaybackHost = 0;
@@ -1792,19 +1792,19 @@ IOReturn IclSOFAudioDevice::stopPlaybackGated() {
     return kIOReturnSuccess;
 }
 
-UInt32 IclSOFAudioDevice::getSamplePosition() {
+UInt32 IceLakeAudioDevice::getSamplePosition() {
     if (!hwReady || !isPlaying || !hdaBase) return 0;
     UInt32 dpib = rd32(hdaBase, HDA_VS_SDXDPIB_XBASE + HDA_VS_SDXDPIB_XINTERVAL * (UInt32)sIdx);
-    return dpib / kIclSOF_BytesPerFrame;  // 4 bytes/frame (2ch S16)
+    return dpib / kIceLake_BytesPerFrame;  // 4 bytes/frame (2ch S16)
 }
 
 // Stream Position In Buffer: how far into the ring the application has
 // written. Linux maps an aligned appl position of 0 to buf_size (SPIB is
 // specified as 1..buffer_size), hence the wrap.
-IOReturn IclSOFAudioDevice::updateSPIB(UInt32 byteOffset) {
+IOReturn IceLakeAudioDevice::updateSPIB(UInt32 byteOffset) {
     if (!hwReady || !hdaBase || !spibCap) return kIOReturnNotReady;
-    UInt32 spib = byteOffset % kIclSOF_BufferSize;
-    if (!spib) spib = kIclSOF_BufferSize;
+    UInt32 spib = byteOffset % kIceLake_BufferSize;
+    if (!spib) spib = kIceLake_BufferSize;
     wr32(hdaBase, spibCap + 0x08 + (UInt32)sIdx * 0x08, spib);
     return kIOReturnSuccess;
 }
@@ -1821,7 +1821,7 @@ IOReturn IclSOFAudioDevice::updateSPIB(UInt32 byteOffset) {
 // S32_LE. Ordering follows Linux sof_pcm_trigger(): for START the host DMA
 // runs first and the IPC trigger follows; for STOP the IPC goes first.
 
-IOReturn IclSOFAudioDevice::createCapturePipeline() {
+IOReturn IceLakeAudioDevice::createCapturePipeline() {
     SInt32 err = 0;
     IOReturn ret;
 
@@ -1843,7 +1843,7 @@ IOReturn IclSOFAudioDevice::createCapturePipeline() {
         p.time_domain = SOF_TIME_DOMAIN_DMA;
         ret = ipcSend(&p, sizeof(p), &err, nullptr);
         if (ret != kIOReturnSuccess) {
-            IOLog("IclSOFAudio: capture PIPE_NEW failed (%d)\n", err);
+            IOLog("IceLakeAudio: capture PIPE_NEW failed (%d)\n", err);
             return ret;
         }
     }
@@ -1864,7 +1864,7 @@ IOReturn IclSOFAudioDevice::createCapturePipeline() {
         c.direction = SOF_IPC_STREAM_CAPTURE;
         ret = ipcSend(&c, sizeof(c), &err, nullptr);
         if (ret != kIOReturnSuccess) {
-            IOLog("IclSOFAudio: capture COMP_NEW(host) failed (%d)\n", err);
+            IOLog("IceLakeAudio: capture COMP_NEW(host) failed (%d)\n", err);
             return ret;
         }
     }
@@ -1884,7 +1884,7 @@ IOReturn IclSOFAudioDevice::createCapturePipeline() {
         b.flags = 0;
         ret = ipcSend(&b, sizeof(b), &err, nullptr);
         if (ret != kIOReturnSuccess) {
-            IOLog("IclSOFAudio: capture BUFFER_NEW failed (%d)\n", err);
+            IOLog("IceLakeAudio: capture BUFFER_NEW failed (%d)\n", err);
             return ret;
         }
     }
@@ -1909,7 +1909,7 @@ IOReturn IclSOFAudioDevice::createCapturePipeline() {
         d.type = SOF_DAI_INTEL_SSP;
         ret = ipcSend(&d, sizeof(d), &err, nullptr);
         if (ret != kIOReturnSuccess) {
-            IOLog("IclSOFAudio: capture COMP_NEW(dai) failed (%d)\n", err);
+            IOLog("IceLakeAudio: capture COMP_NEW(dai) failed (%d)\n", err);
             return ret;
         }
     }
@@ -1929,7 +1929,7 @@ IOReturn IclSOFAudioDevice::createCapturePipeline() {
             cn.sink_id = links[i][1];
             ret = ipcSend(&cn, sizeof(cn), &err, nullptr);
             if (ret != kIOReturnSuccess) {
-                IOLog("IclSOFAudio: capture CONNECT %u->%u failed (%d)\n",
+                IOLog("IceLakeAudio: capture CONNECT %u->%u failed (%d)\n",
                       links[i][0], links[i][1], err);
                 return ret;
             }
@@ -1945,18 +1945,18 @@ IOReturn IclSOFAudioDevice::createCapturePipeline() {
         r.comp_id = ICL_CAP_PIPE_COMP_ID;
         ret = ipcSend(&r, sizeof(r), &err, nullptr);
         if (ret != kIOReturnSuccess) {
-            IOLog("IclSOFAudio: capture PIPE_COMPLETE failed (%d)\n", err);
+            IOLog("IceLakeAudio: capture PIPE_COMPLETE failed (%d)\n", err);
             return ret;
         }
     }
 
     capPipelineUp = true;
-    IOLog("IclSOFAudio: capture pipeline up\n");
+    IOLog("IceLakeAudio: capture pipeline up\n");
     return kIOReturnSuccess;
 }
 
 // HDA input stream descriptor for the capture ring (capIdx / capTag / capSd).
-IOReturn IclSOFAudioDevice::programCaptureStream() {
+IOReturn IceLakeAudioDevice::programCaptureStream() {
     if (!hwReady || !hdaBase) return kIOReturnNotReady;
     if (!capDmaBuf || !capBdlBuf) return kIOReturnNoResources;
 
@@ -1975,8 +1975,8 @@ IOReturn IclSOFAudioDevice::programCaptureStream() {
 
     // 48 kHz / 32-bit / 2ch (BITS = 100b), 32 BDL entries of 4 KiB.
     wr16(hdaBase, sdOff + SD_REG_FMT, 0x41);
-    wr32(hdaBase, sdOff + SD_REG_CBL, kIclSOF_CapBufferSize);
-    wr16(hdaBase, sdOff + SD_REG_LVI, (UInt16)((kIclSOF_CapBufferSize / PAGE_SIZE) - 1));
+    wr32(hdaBase, sdOff + SD_REG_CBL, kIceLake_CapBufferSize);
+    wr16(hdaBase, sdOff + SD_REG_LVI, (UInt16)((kIceLake_CapBufferSize / PAGE_SIZE) - 1));
     wr32(hdaBase, sdOff + SD_REG_BDLPL, (UInt32)(bdlPhys & 0xFFFFFFFF));
     wr32(hdaBase, sdOff + SD_REG_BDLPU, (UInt32)(bdlPhys >> 32));
     wr8(hdaBase, sdOff + SD_REG_STS, 0x1C);
@@ -1985,7 +1985,7 @@ IOReturn IclSOFAudioDevice::programCaptureStream() {
     return kIOReturnSuccess;
 }
 
-IOReturn IclSOFAudioDevice::startCaptureStream() {
+IOReturn IceLakeAudioDevice::startCaptureStream() {
     if (!hwReady || !hdaBase) return kIOReturnNotReady;
 
     UInt32 sdOff = capSd;
@@ -1995,13 +1995,13 @@ IOReturn IclSOFAudioDevice::startCaptureStream() {
     wr8(hdaBase, sdOff, (UInt8)(rd8(hdaBase, sdOff) | SD_CTL_RUN | 0x1C));
 
     if (!poll32(hdaBase, sdOff, SD_CTL_RUN, SD_CTL_RUN, 50000)) {
-        IOLog("IclSOFAudio: capture stream %d failed to start\n", capIdx);
+        IOLog("IceLakeAudio: capture stream %d failed to start\n", capIdx);
         return kIOReturnTimeout;
     }
     return kIOReturnSuccess;
 }
 
-IOReturn IclSOFAudioDevice::stopCaptureStream() {
+IOReturn IceLakeAudioDevice::stopCaptureStream() {
     if (!hwReady || !hdaBase) return kIOReturnSuccess;
 
     UInt32 sdOff = capSd;
@@ -2013,35 +2013,35 @@ IOReturn IclSOFAudioDevice::stopCaptureStream() {
     return kIOReturnSuccess;
 }
 
-IOReturn IclSOFAudioDevice::ipcCapturePcmParams() {
+IOReturn IceLakeAudioDevice::ipcCapturePcmParams() {
     sof_ipc_pcm_params p;
     memset(&p, 0, sizeof(p));
     p.hdr.size = sizeof(p);
     p.hdr.cmd = SOF_IPC_GLB_STREAM_MSG | SOF_IPC_STREAM_PCM_PARAMS;
     p.comp_id = ICL_CAP_HOST_COMP_ID;
     p.params.hdr.size = sizeof(sof_ipc_stream_params);
-    p.params.buffer.pages = (kIclSOF_CapBufferSize + PAGE_SIZE - 1) / PAGE_SIZE;
-    p.params.buffer.size = kIclSOF_CapBufferSize;
+    p.params.buffer.pages = (kIceLake_CapBufferSize + PAGE_SIZE - 1) / PAGE_SIZE;
+    p.params.buffer.size = kIceLake_CapBufferSize;
     p.params.direction = SOF_IPC_STREAM_CAPTURE;
     p.params.frame_fmt = SOF_IPC_FRAME_S32_LE;
     p.params.buffer_fmt = SOF_IPC_BUFFER_INTERLEAVED;
     p.params.rate = 48000;
     p.params.stream_tag = (UInt16)capTag;
-    p.params.channels = kIclSOF_CapChannels;
+    p.params.channels = kIceLake_CapChannels;
     p.params.sample_valid_bytes = 4;
     p.params.sample_container_bytes = 4;
-    p.params.host_period_bytes = 48 * kIclSOF_CapBytesPerFrame;  // 1 ms
+    p.params.host_period_bytes = 48 * kIceLake_CapBytesPerFrame;  // 1 ms
     p.params.no_stream_position = 1;
     p.params.cont_update_posn = 0;
     p.params.ext_data_length = 0;
 
     SInt32 err = 0;
     IOReturn ret = ipcSend(&p, sizeof(p), &err, nullptr);
-    if (ret != kIOReturnSuccess) IOLog("IclSOFAudio: capture PCM_PARAMS failed (%d)\n", err);
+    if (ret != kIOReturnSuccess) IOLog("IceLakeAudio: capture PCM_PARAMS failed (%d)\n", err);
     return ret;
 }
 
-IOReturn IclSOFAudioDevice::ipcStreamCmd(UInt32 compId, UInt32 streamCmd) {
+IOReturn IceLakeAudioDevice::ipcStreamCmd(UInt32 compId, UInt32 streamCmd) {
     sof_ipc_stream s;
     memset(&s, 0, sizeof(s));
     s.hdr.size = sizeof(s);
@@ -2052,7 +2052,7 @@ IOReturn IclSOFAudioDevice::ipcStreamCmd(UInt32 compId, UInt32 streamCmd) {
 
 // ---- ES8326 capture sequencing (Linux es8326_mute(), capture direction) ----
 
-void IclSOFAudioDevice::codecCaptureStart() {
+void IceLakeAudioDevice::codecCaptureStart() {
     if (!i2cBase) return;
     // Clock polarity / mux as Linux sets them on any unmute.
     i2cUpdate8(ES8326_CLK_INV, 0xC0, 0x00);
@@ -2074,7 +2074,7 @@ void IclSOFAudioDevice::codecCaptureStart() {
     }
 }
 
-void IclSOFAudioDevice::capUnmuteStep() {
+void IceLakeAudioDevice::capUnmuteStep() {
     if (!isCapturing && capUnmuteStage == 0) return;
     if (capUnmuteStage == 1) {
         if (codecVersion > ES8326_VERSION_B) {
@@ -2096,13 +2096,13 @@ void IclSOFAudioDevice::capUnmuteStep() {
     }
 }
 
-void IclSOFAudioDevice::sCapUnmuteTimerFired(OSObject *owner, IOTimerEventSource *) {
+void IceLakeAudioDevice::sCapUnmuteTimerFired(OSObject *owner, IOTimerEventSource *) {
     // Timer actions run on the driver workloop, serialized with commandGate.
-    IclSOFAudioDevice *self = OSDynamicCast(IclSOFAudioDevice, owner);
+    IceLakeAudioDevice *self = OSDynamicCast(IceLakeAudioDevice, owner);
     if (self && self->isCapturing && self->hwReady) self->capUnmuteStep();
 }
 
-void IclSOFAudioDevice::codecCaptureStop() {
+void IceLakeAudioDevice::codecCaptureStop() {
     if (capUnmuteTimer) capUnmuteTimer->cancelTimeout();
     capUnmuteStage = 0;
     if (!i2cBase) return;
@@ -2117,11 +2117,11 @@ void IclSOFAudioDevice::codecCaptureStop() {
 
 // ---- public capture entry points -------------------------------------------
 
-IOReturn IclSOFAudioDevice::startCaptureGated() {
+IOReturn IceLakeAudioDevice::startCaptureGated() {
     if (!hwReady) return kIOReturnNotReady;
     if (isCapturing) return kIOReturnSuccess;
 
-    if (capDmaBuf) bzero(capDmaBuf->getBytesNoCopy(), kIclSOF_CapBufferSize);
+    if (capDmaBuf) bzero(capDmaBuf->getBytesNoCopy(), kIceLake_CapBufferSize);
 
     IOReturn ret;
     if (!capPipelineUp) {
@@ -2163,11 +2163,11 @@ IOReturn IclSOFAudioDevice::startCaptureGated() {
     isCapturing = true;
     codecCaptureStart();
     setProperty("Capture", "SSP0.IN running (IPC3, pipe 2)");
-    IOLog("IclSOFAudio: capture started\n");
+    IOLog("IceLakeAudio: capture started\n");
     return kIOReturnSuccess;
 }
 
-IOReturn IclSOFAudioDevice::stopCaptureGated() {
+IOReturn IceLakeAudioDevice::stopCaptureGated() {
     if (!isCapturing) return kIOReturnSuccess;
 
     codecCaptureStop();
@@ -2177,17 +2177,17 @@ IOReturn IclSOFAudioDevice::stopCaptureGated() {
         ipcStreamCmd(ICL_CAP_HOST_COMP_ID, SOF_IPC_STREAM_PCM_FREE);
     }
     if (capDmaBuf) {
-        bzero(capDmaBuf->getBytesNoCopy(), kIclSOF_CapBufferSize);
+        bzero(capDmaBuf->getBytesNoCopy(), kIceLake_CapBufferSize);
     }
     isCapturing = false;
     setProperty("Capture", "stopped");
     return kIOReturnSuccess;
 }
 
-UInt32 IclSOFAudioDevice::getCapturePosition() {
+UInt32 IceLakeAudioDevice::getCapturePosition() {
     if (!hwReady || !isCapturing) return 0;
     UInt32 dpib = rd32(hdaBase, HDA_VS_SDXDPIB_XBASE + HDA_VS_SDXDPIB_XINTERVAL * (UInt32)capIdx);
-    return dpib / kIclSOF_CapBytesPerFrame;
+    return dpib / kIceLake_CapBytesPerFrame;
 }
 
 // ==================== Public wrappers (serialize via commandGate) ====================
@@ -2202,7 +2202,7 @@ UInt32 IclSOFAudioDevice::getCapturePosition() {
 // are intentionally NOT gated — they are high-frequency, side-effect-free
 // reads (DPIB register / two-bool check) and don't touch DSP state.
 
-IOReturn IclSOFAudioDevice::setOutputRouteGated(UInt32 route) {
+IOReturn IceLakeAudioDevice::setOutputRouteGated(UInt32 route) {
     activeOutputRoute = (route != 0) ? 1U : 0U;
     applyOutputGpio();
     setProperty("Output-Route", activeOutputRoute == 0 ? "Internal Speakers" : "Headphones");
@@ -2212,12 +2212,12 @@ IOReturn IclSOFAudioDevice::setOutputRouteGated(UInt32 route) {
 // GPIO state for the current route. Speakers: D17=1, D2=1, but only once the
 // anti-pop sequence has enabled the amp (speakerAmpOn); otherwise, and for
 // headphones, D17=0, D2=0.
-void IclSOFAudioDevice::applyOutputGpio() {
+void IceLakeAudioDevice::applyOutputGpio() {
     bool spk = (activeOutputRoute == 0) && speakerAmpOn;
     setAudioGpio(spk, spk);
 }
 
-void IclSOFAudioDevice::playUnmuteStep() {
+void IceLakeAudioDevice::playUnmuteStep() {
     if (!isPlaying || !hwReady) { playUnmuteStage = 0; return; }
     if (playUnmuteStage == 1) {
         if (i2cBase) i2cUpdate8(0x14, 0x03, 0x00);   // DAC unmute
@@ -2230,66 +2230,66 @@ void IclSOFAudioDevice::playUnmuteStep() {
     }
 }
 
-void IclSOFAudioDevice::sPlayUnmuteTimerFired(OSObject *owner, IOTimerEventSource *) {
-    IclSOFAudioDevice *self = OSDynamicCast(IclSOFAudioDevice, owner);
+void IceLakeAudioDevice::sPlayUnmuteTimerFired(OSObject *owner, IOTimerEventSource *) {
+    IceLakeAudioDevice *self = OSDynamicCast(IceLakeAudioDevice, owner);
     if (self) self->playUnmuteStep();
 }
 
-UInt32 IclSOFAudioDevice::getJackStateGated() {
+UInt32 IceLakeAudioDevice::getJackStateGated() {
     UInt32 rx = readJackGpio();
     if ((SInt8)rx != lastJackState) {
         lastJackState = (SInt8)rx;
         if (flagsBuf) {
             UInt8 *fp = (UInt8 *)flagsBuf->getBytesNoCopy();
-            if (fp) fp[kIclSOF_FlagOff_JackConnected] = (UInt8)(rx ? 1 : 0);
+            if (fp) fp[kIceLake_FlagOff_JackConnected] = (UInt8)(rx ? 1 : 0);
         }
         setOutputRouteGated(rx ? 1U : 0U);
     }
     return rx;
 }
 
-IOReturn IclSOFAudioDevice::s_startPlayback(OSObject *o, void *, void *, void *, void *) {
-    return static_cast<IclSOFAudioDevice *>(o)->startPlaybackGated();
+IOReturn IceLakeAudioDevice::s_startPlayback(OSObject *o, void *, void *, void *, void *) {
+    return static_cast<IceLakeAudioDevice *>(o)->startPlaybackGated();
 }
-IOReturn IclSOFAudioDevice::s_stopPlayback (OSObject *o, void *, void *, void *, void *) {
-    return static_cast<IclSOFAudioDevice *>(o)->stopPlaybackGated();
+IOReturn IceLakeAudioDevice::s_stopPlayback (OSObject *o, void *, void *, void *, void *) {
+    return static_cast<IceLakeAudioDevice *>(o)->stopPlaybackGated();
 }
-IOReturn IclSOFAudioDevice::s_startCapture (OSObject *o, void *, void *, void *, void *) {
-    return static_cast<IclSOFAudioDevice *>(o)->startCaptureGated();
+IOReturn IceLakeAudioDevice::s_startCapture (OSObject *o, void *, void *, void *, void *) {
+    return static_cast<IceLakeAudioDevice *>(o)->startCaptureGated();
 }
-IOReturn IclSOFAudioDevice::s_stopCapture  (OSObject *o, void *, void *, void *, void *) {
-    return static_cast<IclSOFAudioDevice *>(o)->stopCaptureGated();
+IOReturn IceLakeAudioDevice::s_stopCapture  (OSObject *o, void *, void *, void *, void *) {
+    return static_cast<IceLakeAudioDevice *>(o)->stopCaptureGated();
 }
-IOReturn IclSOFAudioDevice::s_setOutputRoute(OSObject *o, void *a0, void *, void *, void *) {
-    return static_cast<IclSOFAudioDevice *>(o)->setOutputRouteGated((UInt32)(uintptr_t)a0);
+IOReturn IceLakeAudioDevice::s_setOutputRoute(OSObject *o, void *a0, void *, void *, void *) {
+    return static_cast<IceLakeAudioDevice *>(o)->setOutputRouteGated((UInt32)(uintptr_t)a0);
 }
-IOReturn IclSOFAudioDevice::s_getJackState(OSObject *o, void *a0, void *, void *, void *) {
+IOReturn IceLakeAudioDevice::s_getJackState(OSObject *o, void *a0, void *, void *, void *) {
     UInt32 *out = (UInt32 *)a0;
-    if (out) *out = static_cast<IclSOFAudioDevice *>(o)->getJackStateGated();
+    if (out) *out = static_cast<IceLakeAudioDevice *>(o)->getJackStateGated();
     return kIOReturnSuccess;
 }
 
-IOReturn IclSOFAudioDevice::startPlayback() {
+IOReturn IceLakeAudioDevice::startPlayback() {
     if (!commandGate) return kIOReturnNotReady;
     return commandGate->runAction(&s_startPlayback);
 }
-IOReturn IclSOFAudioDevice::stopPlayback() {
+IOReturn IceLakeAudioDevice::stopPlayback() {
     if (!commandGate) return kIOReturnNotReady;
     return commandGate->runAction(&s_stopPlayback);
 }
-IOReturn IclSOFAudioDevice::startCapture() {
+IOReturn IceLakeAudioDevice::startCapture() {
     if (!commandGate) return kIOReturnNotReady;
     return commandGate->runAction(&s_startCapture);
 }
-IOReturn IclSOFAudioDevice::stopCapture() {
+IOReturn IceLakeAudioDevice::stopCapture() {
     if (!commandGate) return kIOReturnNotReady;
     return commandGate->runAction(&s_stopCapture);
 }
-IOReturn IclSOFAudioDevice::setOutputRoute(UInt32 route) {
+IOReturn IceLakeAudioDevice::setOutputRoute(UInt32 route) {
     if (!commandGate) return kIOReturnNotReady;
     return commandGate->runAction(&s_setOutputRoute, (void *)(uintptr_t)route);
 }
-UInt32 IclSOFAudioDevice::getJackState() {
+UInt32 IceLakeAudioDevice::getJackState() {
     if (!commandGate) return 0;
     UInt32 state = 0;
     commandGate->runAction(&s_getJackState, &state);
@@ -2298,35 +2298,35 @@ UInt32 IclSOFAudioDevice::getJackState() {
 
 // ==================== IOUserClient ====================
 
-OSDefineMetaClassAndStructors(IclSOFAudioUserClient, IOUserClient)
+OSDefineMetaClassAndStructors(IceLakeAudioUserClient, IOUserClient)
 
-const IOExternalMethodDispatch IclSOFAudioUserClient::sMethods[kIclSOF_MethodCount] = {
-    [kIclSOF_StartPlayback]  = { (IOExternalMethodAction)sStart,      0, 0, 0, 0 },
-    [kIclSOF_StopPlayback]   = { (IOExternalMethodAction)sStop,       0, 0, 0, 0 },
-    [kIclSOF_GetPosition]    = { (IOExternalMethodAction)sGetPos,     0, 0, 1, 0 },
-    [kIclSOF_UpdateSPIB]     = { (IOExternalMethodAction)sUpdateSPIB, 1, 0, 0, 0 },
-    [kIclSOF_StartCapture]   = { (IOExternalMethodAction)sStartCap,       0, 0, 0, 0 },
-    [kIclSOF_StopCapture]    = { (IOExternalMethodAction)sStopCap,        0, 0, 0, 0 },
-    [kIclSOF_GetCapPosition] = { (IOExternalMethodAction)sGetCapPos,      0, 0, 1, 0 },
-    [kIclSOF_SetOutputRoute] = { (IOExternalMethodAction)sSetOutputRoute, 1, 0, 0, 0 },
-    [kIclSOF_GetJackState]   = { (IOExternalMethodAction)sGetJackState,   0, 0, 1, 0 },
+const IOExternalMethodDispatch IceLakeAudioUserClient::sMethods[kIceLake_MethodCount] = {
+    [kIceLake_StartPlayback]  = { (IOExternalMethodAction)sStart,      0, 0, 0, 0 },
+    [kIceLake_StopPlayback]   = { (IOExternalMethodAction)sStop,       0, 0, 0, 0 },
+    [kIceLake_GetPosition]    = { (IOExternalMethodAction)sGetPos,     0, 0, 1, 0 },
+    [kIceLake_UpdateSPIB]     = { (IOExternalMethodAction)sUpdateSPIB, 1, 0, 0, 0 },
+    [kIceLake_StartCapture]   = { (IOExternalMethodAction)sStartCap,       0, 0, 0, 0 },
+    [kIceLake_StopCapture]    = { (IOExternalMethodAction)sStopCap,        0, 0, 0, 0 },
+    [kIceLake_GetCapPosition] = { (IOExternalMethodAction)sGetCapPos,      0, 0, 1, 0 },
+    [kIceLake_SetOutputRoute] = { (IOExternalMethodAction)sSetOutputRoute, 1, 0, 0, 0 },
+    [kIceLake_GetJackState]   = { (IOExternalMethodAction)sGetJackState,   0, 0, 1, 0 },
 };
 
-bool IclSOFAudioUserClient::initWithTask(task_t owningTask, void *securityToken, UInt32 type) {
+bool IceLakeAudioUserClient::initWithTask(task_t owningTask, void *securityToken, UInt32 type) {
     if (!IOUserClient::initWithTask(owningTask, securityToken, type)) return false;
     clientTask = owningTask; device = nullptr;
     return true;
 }
 
-bool IclSOFAudioUserClient::start(IOService *provider) {
+bool IceLakeAudioUserClient::start(IOService *provider) {
     if (!IOUserClient::start(provider)) return false;
-    device = OSDynamicCast(IclSOFAudioDevice, provider);
+    device = OSDynamicCast(IceLakeAudioDevice, provider);
     return device != nullptr;
 }
 
-void IclSOFAudioUserClient::stop(IOService *provider) { IOUserClient::stop(provider); }
+void IceLakeAudioUserClient::stop(IOService *provider) { IOUserClient::stop(provider); }
 
-IOReturn IclSOFAudioUserClient::clientClose() {
+IOReturn IceLakeAudioUserClient::clientClose() {
     if (device) {
         // Public API — runs under commandGate, safe from races.
         device->stopPlayback();
@@ -2335,12 +2335,12 @@ IOReturn IclSOFAudioUserClient::clientClose() {
     terminate(); return kIOReturnSuccess;
 }
 
-IOReturn IclSOFAudioUserClient::clientMemoryForType(UInt32 type, IOOptionBits *options, IOMemoryDescriptor **memory) {
+IOReturn IceLakeAudioUserClient::clientMemoryForType(UInt32 type, IOOptionBits *options, IOMemoryDescriptor **memory) {
     if (!device) return kIOReturnBadArgument;
     IOBufferMemoryDescriptor *buf = nullptr;
-    if (type == kIclSOF_MemPlayback)    buf = device->getSharedBuffer();
-    else if (type == kIclSOF_MemCapture) buf = device->getCaptureBuffer();
-    else if (type == kIclSOF_MemFlags)   buf = device->getFlagsBuffer();
+    if (type == kIceLake_MemPlayback)    buf = device->getSharedBuffer();
+    else if (type == kIceLake_MemCapture) buf = device->getCaptureBuffer();
+    else if (type == kIceLake_MemFlags)   buf = device->getFlagsBuffer();
     if (!buf) return kIOReturnBadArgument;
     buf->retain();
     *memory = buf;
@@ -2348,42 +2348,42 @@ IOReturn IclSOFAudioUserClient::clientMemoryForType(UInt32 type, IOOptionBits *o
     return kIOReturnSuccess;
 }
 
-IOReturn IclSOFAudioUserClient::externalMethod(uint32_t selector, IOExternalMethodArguments *arguments,
+IOReturn IceLakeAudioUserClient::externalMethod(uint32_t selector, IOExternalMethodArguments *arguments,
     IOExternalMethodDispatch *dispatch, OSObject *target, void *reference) {
-    if (selector >= kIclSOF_MethodCount) return kIOReturnBadArgument;
+    if (selector >= kIceLake_MethodCount) return kIOReturnBadArgument;
     return IOUserClient::externalMethod(selector, arguments,
         (IOExternalMethodDispatch *)&sMethods[selector], this, nullptr);
 }
 
-IOReturn IclSOFAudioUserClient::sStart(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
+IOReturn IceLakeAudioUserClient::sStart(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
     return t->device ? t->device->startPlayback() : kIOReturnNotReady;
 }
-IOReturn IclSOFAudioUserClient::sStop(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
+IOReturn IceLakeAudioUserClient::sStop(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
     return t->device ? t->device->stopPlayback() : kIOReturnNotReady;
 }
-IOReturn IclSOFAudioUserClient::sGetPos(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
+IOReturn IceLakeAudioUserClient::sGetPos(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
     if (!t->device) return kIOReturnNotReady;
     a->scalarOutput[0] = t->device->getSamplePosition();
     return kIOReturnSuccess;
 }
-IOReturn IclSOFAudioUserClient::sUpdateSPIB(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
+IOReturn IceLakeAudioUserClient::sUpdateSPIB(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
     return t->device ? t->device->updateSPIB((UInt32)a->scalarInput[0]) : kIOReturnNotReady;
 }
-IOReturn IclSOFAudioUserClient::sStartCap(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
+IOReturn IceLakeAudioUserClient::sStartCap(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
     return t->device ? t->device->startCapture() : kIOReturnNotReady;
 }
-IOReturn IclSOFAudioUserClient::sStopCap(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
+IOReturn IceLakeAudioUserClient::sStopCap(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
     return t->device ? t->device->stopCapture() : kIOReturnNotReady;
 }
-IOReturn IclSOFAudioUserClient::sGetCapPos(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
+IOReturn IceLakeAudioUserClient::sGetCapPos(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
     if (!t->device) return kIOReturnNotReady;
     a->scalarOutput[0] = t->device->getCapturePosition();
     return kIOReturnSuccess;
 }
-IOReturn IclSOFAudioUserClient::sSetOutputRoute(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
+IOReturn IceLakeAudioUserClient::sSetOutputRoute(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
     return t->device ? t->device->setOutputRoute((UInt32)a->scalarInput[0]) : kIOReturnNotReady;
 }
-IOReturn IclSOFAudioUserClient::sGetJackState(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
+IOReturn IceLakeAudioUserClient::sGetJackState(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
     if (!t->device) return kIOReturnNotReady;
     a->scalarOutput[0] = t->device->getJackState();
     return kIOReturnSuccess;

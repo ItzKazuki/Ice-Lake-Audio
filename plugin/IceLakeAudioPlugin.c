@@ -1,14 +1,15 @@
-/* IclSOFAudioPlugin.c — CoreAudio AudioServerPlugIn (HAL) for IclSOFAudio.
+/* IceLakeAudioPlugin.c — CoreAudio AudioServerPlugIn (HAL) for IceLakeAudio.
  *
- * Part of the IclSOFAudio project — https://github.com/DexterSLamb/IclSOFAudio
+ * Part of the Ice Lake Audio project (formerly IclSOFAudio,
+ * https://github.com/DexterSLamb/IclSOFAudio).
  * Project code: BSD-3-Clause (see LICENSE). This file is derived from Apple's
  * "NullAudio" AudioServerPlugIn sample and remains under Apple's sample-code
  * license, reproduced verbatim below. See NOTICE for attributions.
  */
 /*
 
-     File: IclSOFAudioPlugin.c
- Abstract:  Part of IclSOF Driver Example
+     File: IceLakeAudioPlugin.c
+ Abstract:  Part of IceLake Driver Example
   Version: 1.0.1 
   
  Disclaimer: IMPORTANT:  This Apple software is supplied to you by Apple 
@@ -53,7 +54,7 @@
   
 */
 /*==================================================================================================
-	IclSOFAudioPlugin.c
+	IceLakeAudioPlugin.c
 ==================================================================================================*/
 
 //==================================================================================================
@@ -119,14 +120,14 @@
 #endif
 
 //	Always-on error logging for failures that must not be swallowed.
-#define	LogError(inFormat, ...)	syslog(LOG_ERR, "[IclSOF] " inFormat, ## __VA_ARGS__)
+#define	LogError(inFormat, ...)	syslog(LOG_ERR, "[IceLake] " inFormat, ## __VA_ARGS__)
 
 //==================================================================================================
 #pragma mark -
-#pragma mark IclSOF State
+#pragma mark IceLake State
 //==================================================================================================
 
-//	The purpose of the IclSOF is to provide the barest of bare bones implementations to
+//	The purpose of the IceLake is to provide the barest of bare bones implementations to
 //	illustrate the minimal set of things a driver has to do. As such, the driver has the following
 //	qualities:
 //	- a box
@@ -175,17 +176,17 @@ enum
 //	multiple devices were supported, this state would need to be encapsulated in one or more structs
 //	so that each object's state can be tracked individually.
 //	Note also that we share a single mutex across all objects to be thread safe for the same reason.
-#define							kPlugIn_BundleID				"com.hackintosh.IclSOFAudioPlugin"
+#define							kPlugIn_BundleID				"com.hackintosh.IceLakeAudioPlugin"
 static pthread_mutex_t			gPlugIn_StateMutex				= PTHREAD_MUTEX_INITIALIZER;
 static UInt32					gPlugIn_RefCount				= 0;
 static AudioServerPlugInHostRef	gPlugIn_Host					= NULL;
 
-#define							kBox_UID						"IclSOFBox_UID"
+#define							kBox_UID						"IceLakeBox_UID"
 static CFStringRef				gBox_Name						= NULL;
 static Boolean					gBox_Acquired					= true;
 
-#define							kDevice_UID						"IclSOFDevice_UID"
-#define							kDevice_ModelUID				"IclSOFDevice_ModelUID"
+#define							kDevice_UID						"IceLakeDevice_UID"
+#define							kDevice_ModelUID				"IceLakeDevice_ModelUID"
 static pthread_mutex_t			gDevice_IOMutex					= PTHREAD_MUTEX_INITIALIZER;
 static Float64					gDevice_SampleRate				= 48000.0;
 static UInt64					gDevice_IOIsRunning				= 0;
@@ -204,35 +205,35 @@ static io_connect_t				gKextConnection					= 0;
 static int						gSPIBUpdateFailed				= 0;
 static void*					gSharedBuffer					= NULL;
 static mach_vm_size_t			gSharedBufferSize				= 0;
-#define kIclSOF_StartPlayback	0
-#define kIclSOF_StopPlayback	1
-#define kIclSOF_GetPosition		2
-#define kIclSOF_UpdateSPIB		3
-#define kIclSOF_StartCapture	4
-#define kIclSOF_StopCapture		5
-#define kIclSOF_GetCapPosition	6
-#define kIclSOF_SetOutputRoute	7
-#define kIclSOF_GetJackState	8
-#define kIclSOF_MemPlayback		0
-#define kIclSOF_MemCapture		1
-#define kIclSOF_MemFlags		2       // coordination flags page
-#define kIclSOF_FlagOff_ClamshellMuted	0   // byte offset inside flags page
-#define kIclSOF_FlagOff_JackConnected	1   // byte offset inside flags page
-#define kIclSOF_BufferFrames	16384
-#define kIclSOF_BytesPerFrame	4
-#define kIclSOF_BufferSize		(kIclSOF_BufferFrames * kIclSOF_BytesPerFrame)
+#define kIceLake_StartPlayback	0
+#define kIceLake_StopPlayback	1
+#define kIceLake_GetPosition		2
+#define kIceLake_UpdateSPIB		3
+#define kIceLake_StartCapture	4
+#define kIceLake_StopCapture		5
+#define kIceLake_GetCapPosition	6
+#define kIceLake_SetOutputRoute	7
+#define kIceLake_GetJackState	8
+#define kIceLake_MemPlayback		0
+#define kIceLake_MemCapture		1
+#define kIceLake_MemFlags		2       // coordination flags page
+#define kIceLake_FlagOff_ClamshellMuted	0   // byte offset inside flags page
+#define kIceLake_FlagOff_JackConnected	1   // byte offset inside flags page
+#define kIceLake_BufferFrames	16384
+#define kIceLake_BytesPerFrame	4
+#define kIceLake_BufferSize		(kIceLake_BufferFrames * kIceLake_BytesPerFrame)
 static void*					gCaptureBuffer					= NULL;
 static mach_vm_size_t			gCaptureBufferSize				= 0;
 //	Capture ring: stereo S32_LE written by HDA input stream 0 (see kext
 //	startCaptureGated()). The HAL sample clock and the capture DMA start at
 //	different moments, so on the first ReadInput the plugin measures the
 //	capture write position and keeps a fixed offset from the HAL sample time.
-#define kIclSOF_CapChannels		2
-#define kIclSOF_CapSafetyFrames	96		//	2 ms behind the DMA write pointer
+#define kIceLake_CapChannels		2
+#define kIceLake_CapSafetyFrames	96		//	2 ms behind the DMA write pointer
 //	Which channel carries the built-in microphone is not measured yet.
 //	0 = pass both ADC channels through, 1 = left (ADC1/MIC1) to both,
 //	2 = right (ADC2) to both. Finalise from collect-mic-capture.sh output.
-#define kIclSOF_CapChannelMap	0
+#define kIceLake_CapChannelMap	0
 static int						gCaptureRunning					= 0;
 static int						gCapOffsetValid					= 0;
 static SInt64					gCapOffsetFrames				= 0;
@@ -242,16 +243,16 @@ static SInt64					gCapOffsetFrames				= 0;
 static volatile uint8_t*		gFlagsBuffer					= NULL;
 static mach_vm_size_t			gFlagsBufferSize				= 0;
 
-//	Output soft limiter: samples below kIclSOF_LimitKnee pass unchanged; above
+//	Output soft limiter: samples below kIceLake_LimitKnee pass unchanged; above
 //	it they are compressed smoothly towards full scale instead of hard-clipping.
 //	This replaces the old fixed x0.25 (-12 dB) output attenuation.
-#define kIclSOF_LimitKnee		0.85f
-static inline Float32 IclSOF_SoftLimit(Float32 v)
+#define kIceLake_LimitKnee		0.85f
+static inline Float32 IceLake_SoftLimit(Float32 v)
 {
 	Float32 a = fabsf(v);
-	if(a <= kIclSOF_LimitKnee) return v;
-	const Float32 range = 1.0f - kIclSOF_LimitKnee;
-	Float32 y = kIclSOF_LimitKnee + range * tanhf((a - kIclSOF_LimitKnee) / range);
+	if(a <= kIceLake_LimitKnee) return v;
+	const Float32 range = 1.0f - kIceLake_LimitKnee;
+	Float32 y = kIceLake_LimitKnee + range * tanhf((a - kIceLake_LimitKnee) / range);
 	return (v < 0.0f) ? -y : y;
 }
 
@@ -269,10 +270,10 @@ static UInt32					gHWClock_LastDPIBFrames			= 0;
 
 static const UInt32				kDataSource_Input_NumberItems	= 1;
 static const UInt32				kDataSource_Output_NumberItems	= 2;
-#define							kIclSOF_DataSource_Speaker		0x6973706B	/* 'ispk' */
-#define							kIclSOF_DataSource_Headphones	0x6864706E	/* 'hdpn' */
+#define							kIceLake_DataSource_Speaker		0x6973706B	/* 'ispk' */
+#define							kIceLake_DataSource_Headphones	0x6864706E	/* 'hdpn' */
 static UInt32					gDataSource_Input_Master_Value	= 0;
-static UInt32					gDataSource_Output_Master_Value	= kIclSOF_DataSource_Speaker;
+static UInt32					gDataSource_Output_Master_Value	= kIceLake_DataSource_Speaker;
 static int						gJackMonitorStarted				= 0;
 
 //==================================================================================================
@@ -283,95 +284,95 @@ static int						gJackMonitorStarted				= 0;
 #pragma mark Prototypes
 
 //	Entry points for the COM methods
-void*				IclSOFAudio_Create(CFAllocatorRef inAllocator, CFUUIDRef inRequestedTypeUUID);
-static HRESULT		IclSOF_QueryInterface(void* inDriver, REFIID inUUID, LPVOID* outInterface);
-static ULONG		IclSOF_AddRef(void* inDriver);
-static ULONG		IclSOF_Release(void* inDriver);
-static OSStatus		IclSOF_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerPlugInHostRef inHost);
-static OSStatus		IclSOFAudio_CreateDevice(AudioServerPlugInDriverRef inDriver, CFDictionaryRef inDescription, const AudioServerPlugInClientInfo* inClientInfo, AudioObjectID* outDeviceObjectID);
-static OSStatus		IclSOF_DestroyDevice(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID);
-static OSStatus		IclSOF_AddDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo);
-static OSStatus		IclSOF_RemoveDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo);
-static OSStatus		IclSOF_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo);
-static OSStatus		IclSOF_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo);
-static Boolean		IclSOF_HasProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
-static OSStatus		IclSOF_IsPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
-static OSStatus		IclSOF_GetPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
-static OSStatus		IclSOF_GetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
-static OSStatus		IclSOF_SetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData);
-static OSStatus		IclSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID);
-static OSStatus		IclSOF_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID);
-static OSStatus		IclSOF_GetZeroTimeStamp(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, Float64* outSampleTime, UInt64* outHostTime, UInt64* outSeed);
-static OSStatus		IclSOF_WillDoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, Boolean* outWillDo, Boolean* outWillDoInPlace);
-static OSStatus		IclSOF_BeginIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo);
-static OSStatus		IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, AudioObjectID inStreamObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo, void* ioMainBuffer, void* ioSecondaryBuffer);
-static OSStatus		IclSOF_EndIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo);
+void*				IceLakeAudio_Create(CFAllocatorRef inAllocator, CFUUIDRef inRequestedTypeUUID);
+static HRESULT		IceLake_QueryInterface(void* inDriver, REFIID inUUID, LPVOID* outInterface);
+static ULONG		IceLake_AddRef(void* inDriver);
+static ULONG		IceLake_Release(void* inDriver);
+static OSStatus		IceLake_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerPlugInHostRef inHost);
+static OSStatus		IceLakeAudio_CreateDevice(AudioServerPlugInDriverRef inDriver, CFDictionaryRef inDescription, const AudioServerPlugInClientInfo* inClientInfo, AudioObjectID* outDeviceObjectID);
+static OSStatus		IceLake_DestroyDevice(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID);
+static OSStatus		IceLake_AddDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo);
+static OSStatus		IceLake_RemoveDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo);
+static OSStatus		IceLake_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo);
+static OSStatus		IceLake_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo);
+static Boolean		IceLake_HasProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
+static OSStatus		IceLake_IsPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
+static OSStatus		IceLake_GetPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
+static OSStatus		IceLake_GetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
+static OSStatus		IceLake_SetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData);
+static OSStatus		IceLake_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID);
+static OSStatus		IceLake_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID);
+static OSStatus		IceLake_GetZeroTimeStamp(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, Float64* outSampleTime, UInt64* outHostTime, UInt64* outSeed);
+static OSStatus		IceLake_WillDoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, Boolean* outWillDo, Boolean* outWillDoInPlace);
+static OSStatus		IceLake_BeginIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo);
+static OSStatus		IceLake_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, AudioObjectID inStreamObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo, void* ioMainBuffer, void* ioSecondaryBuffer);
+static OSStatus		IceLake_EndIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo);
 
 //	Implementation
-static Boolean		IclSOF_HasPlugInProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
-static OSStatus		IclSOF_IsPlugInPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
-static OSStatus		IclSOF_GetPlugInPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
-static OSStatus		IclSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
-static OSStatus		IclSOF_SetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
+static Boolean		IceLake_HasPlugInProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
+static OSStatus		IceLake_IsPlugInPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
+static OSStatus		IceLake_GetPlugInPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
+static OSStatus		IceLake_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
+static OSStatus		IceLake_SetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
 
-static Boolean		IclSOF_HasBoxProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
-static OSStatus		IclSOF_IsBoxPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
-static OSStatus		IclSOF_GetBoxPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
-static OSStatus		IclSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
-static OSStatus		IclSOF_SetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
+static Boolean		IceLake_HasBoxProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
+static OSStatus		IceLake_IsBoxPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
+static OSStatus		IceLake_GetBoxPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
+static OSStatus		IceLake_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
+static OSStatus		IceLake_SetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
 
-static Boolean		IclSOF_HasDeviceProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
-static OSStatus		IclSOF_IsDevicePropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
-static OSStatus		IclSOF_GetDevicePropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
-static OSStatus		IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
-static OSStatus		IclSOF_SetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
+static Boolean		IceLake_HasDeviceProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
+static OSStatus		IceLake_IsDevicePropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
+static OSStatus		IceLake_GetDevicePropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
+static OSStatus		IceLake_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
+static OSStatus		IceLake_SetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
 
-static Boolean		IclSOF_HasStreamProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
-static OSStatus		IclSOF_IsStreamPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
-static OSStatus		IclSOF_GetStreamPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
-static OSStatus		IclSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
-static OSStatus		IclSOF_SetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
+static Boolean		IceLake_HasStreamProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
+static OSStatus		IceLake_IsStreamPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
+static OSStatus		IceLake_GetStreamPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
+static OSStatus		IceLake_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
+static OSStatus		IceLake_SetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
 
-static Boolean		IclSOF_HasControlProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
-static OSStatus		IclSOF_IsControlPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
-static OSStatus		IclSOF_GetControlPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
-static OSStatus		IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
-static OSStatus		IclSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
+static Boolean		IceLake_HasControlProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress);
+static OSStatus		IceLake_IsControlPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable);
+static OSStatus		IceLake_GetControlPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize);
+static OSStatus		IceLake_GetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData);
+static OSStatus		IceLake_SetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2]);
 
 #pragma mark The Interface
 
 static AudioServerPlugInDriverInterface	gAudioServerPlugInDriverInterface =
 {
 	NULL,
-	IclSOF_QueryInterface,
-	IclSOF_AddRef,
-	IclSOF_Release,
-	IclSOF_Initialize,
-	IclSOFAudio_CreateDevice,
-	IclSOF_DestroyDevice,
-	IclSOF_AddDeviceClient,
-	IclSOF_RemoveDeviceClient,
-	IclSOF_PerformDeviceConfigurationChange,
-	IclSOF_AbortDeviceConfigurationChange,
-	IclSOF_HasProperty,
-	IclSOF_IsPropertySettable,
-	IclSOF_GetPropertyDataSize,
-	IclSOF_GetPropertyData,
-	IclSOF_SetPropertyData,
-	IclSOF_StartIO,
-	IclSOF_StopIO,
-	IclSOF_GetZeroTimeStamp,
-	IclSOF_WillDoIOOperation,
-	IclSOF_BeginIOOperation,
-	IclSOF_DoIOOperation,
-	IclSOF_EndIOOperation
+	IceLake_QueryInterface,
+	IceLake_AddRef,
+	IceLake_Release,
+	IceLake_Initialize,
+	IceLakeAudio_CreateDevice,
+	IceLake_DestroyDevice,
+	IceLake_AddDeviceClient,
+	IceLake_RemoveDeviceClient,
+	IceLake_PerformDeviceConfigurationChange,
+	IceLake_AbortDeviceConfigurationChange,
+	IceLake_HasProperty,
+	IceLake_IsPropertySettable,
+	IceLake_GetPropertyDataSize,
+	IceLake_GetPropertyData,
+	IceLake_SetPropertyData,
+	IceLake_StartIO,
+	IceLake_StopIO,
+	IceLake_GetZeroTimeStamp,
+	IceLake_WillDoIOOperation,
+	IceLake_BeginIOOperation,
+	IceLake_DoIOOperation,
+	IceLake_EndIOOperation
 };
 static AudioServerPlugInDriverInterface*	gAudioServerPlugInDriverInterfacePtr	= &gAudioServerPlugInDriverInterface;
 static AudioServerPlugInDriverRef			gAudioServerPlugInDriverRef				= &gAudioServerPlugInDriverInterfacePtr;
 
 #pragma mark Factory
 
-void*	IclSOFAudio_Create(CFAllocatorRef inAllocator, CFUUIDRef inRequestedTypeUUID)
+void*	IceLakeAudio_Create(CFAllocatorRef inAllocator, CFUUIDRef inRequestedTypeUUID)
 {
 	//	This is the CFPlugIn factory function. Its job is to create the implementation for the given
 	//	type provided that the type is supported. Because this driver is simple and all its
@@ -393,7 +394,7 @@ void*	IclSOFAudio_Create(CFAllocatorRef inAllocator, CFUUIDRef inRequestedTypeUU
 
 #pragma mark Inheritence
 
-static HRESULT	IclSOF_QueryInterface(void* inDriver, REFIID inUUID, LPVOID* outInterface)
+static HRESULT	IceLake_QueryInterface(void* inDriver, REFIID inUUID, LPVOID* outInterface)
 {
 	//	This function is called by the HAL to get the interface to talk to the plug-in through.
 	//	AudioServerPlugIns are required to support the IUnknown interface and the
@@ -406,12 +407,12 @@ static HRESULT	IclSOF_QueryInterface(void* inDriver, REFIID inUUID, LPVOID* outI
 	CFUUIDRef theRequestedUUID = NULL;
 	
 	//	validate the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_QueryInterface: bad driver reference");
-	FailWithAction(outInterface == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_QueryInterface: no place to store the returned interface");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_QueryInterface: bad driver reference");
+	FailWithAction(outInterface == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_QueryInterface: no place to store the returned interface");
 
 	//	make a CFUUIDRef from inUUID
 	theRequestedUUID = CFUUIDCreateFromUUIDBytes(NULL, inUUID);
-	FailWithAction(theRequestedUUID == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_QueryInterface: failed to create the CFUUIDRef");
+	FailWithAction(theRequestedUUID == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_QueryInterface: failed to create the CFUUIDRef");
 
 	//	AudioServerPlugIns only support two interfaces, IUnknown (which has to be supported by all
 	//	CFPlugIns and AudioServerPlugInDriverInterface (which is the actual interface the HAL will
@@ -435,7 +436,7 @@ Done:
 	return theAnswer;
 }
 
-static ULONG	IclSOF_AddRef(void* inDriver)
+static ULONG	IceLake_AddRef(void* inDriver)
 {
 	//	This call returns the resulting reference count after the increment.
 	
@@ -443,7 +444,7 @@ static ULONG	IclSOF_AddRef(void* inDriver)
 	ULONG theAnswer = 0;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_AddRef: bad driver reference");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IceLake_AddRef: bad driver reference");
 
 	//	decrement the refcount
 	pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -458,7 +459,7 @@ Done:
 	return theAnswer;
 }
 
-static ULONG	IclSOF_Release(void* inDriver)
+static ULONG	IceLake_Release(void* inDriver)
 {
 	//	This call returns the resulting reference count after the decrement.
 
@@ -466,7 +467,7 @@ static ULONG	IclSOF_Release(void* inDriver)
 	ULONG theAnswer = 0;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_Release: bad driver reference");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IceLake_Release: bad driver reference");
 
 	//	increment the refcount
 	pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -486,7 +487,7 @@ Done:
 
 #pragma mark Basic Operations
 
-static void* IclSOF_JackMonitorThread(void* inArg)
+static void* IceLake_JackMonitorThread(void* inArg)
 {
 	#pragma unused(inArg)
 	UInt32 lastJack = 0xFFFFFFFFU;
@@ -495,7 +496,7 @@ static void* IclSOF_JackMonitorThread(void* inArg)
 		if(gKextConnection == 0)
 		{
 			io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault,
-				IOServiceMatching("IclSOFAudioDevice"));
+				IOServiceMatching("IceLakeAudioDevice"));
 			if(service != 0)
 			{
 				IOServiceOpen(service, mach_task_self(), 0, &gKextConnection);
@@ -506,14 +507,14 @@ static void* IclSOF_JackMonitorThread(void* inArg)
 		{
 			uint64_t jackVal = 0;
 			uint32_t outCount = 1;
-			kern_return_t kr = IOConnectCallScalarMethod(gKextConnection, kIclSOF_GetJackState, NULL, 0, &jackVal, &outCount);
+			kern_return_t kr = IOConnectCallScalarMethod(gKextConnection, kIceLake_GetJackState, NULL, 0, &jackVal, &outCount);
 			if(kr == KERN_SUCCESS)
 			{
 				UInt32 jack = (jackVal != 0) ? 1U : 0U;
 				if(jack != lastJack)
 				{
 					lastJack = jack;
-					UInt32 targetItem = jack ? kIclSOF_DataSource_Headphones : kIclSOF_DataSource_Speaker;
+					UInt32 targetItem = jack ? kIceLake_DataSource_Headphones : kIceLake_DataSource_Speaker;
 					Boolean changed = false;
 					pthread_mutex_lock(&gPlugIn_StateMutex);
 					if(gDataSource_Output_Master_Value != targetItem)
@@ -539,7 +540,7 @@ static void* IclSOF_JackMonitorThread(void* inArg)
 	return NULL;
 }
 
-static OSStatus	IclSOF_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerPlugInHostRef inHost)
+static OSStatus	IceLake_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerPlugInHostRef inHost)
 {
 	//	The job of this method is, as the name implies, to get the driver initialized. One specific
 	//	thing that needs to be done is to store the AudioServerPlugInHostRef so that it can be used
@@ -552,7 +553,7 @@ static OSStatus	IclSOF_Initialize(AudioServerPlugInDriverRef inDriver, AudioServ
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_Initialize: bad driver reference");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_Initialize: bad driver reference");
 	
 	//	store the AudioServerPlugInHostRef
 	gPlugIn_Host = inHost;
@@ -590,7 +591,7 @@ static OSStatus	IclSOF_Initialize(AudioServerPlugInDriverRef inDriver, AudioServ
 	//	set the box name directly as a last resort
 	if(gBox_Name == NULL)
 	{
-		gBox_Name = CFSTR("IclSOFAudio");
+		gBox_Name = CFSTR("Ice Lake Audio");
 	}
 	
 	//	calculate the host ticks per frame
@@ -603,7 +604,7 @@ static OSStatus	IclSOF_Initialize(AudioServerPlugInDriverRef inDriver, AudioServ
 	if(!gJackMonitorStarted)
 	{
 		pthread_t tid;
-		if(pthread_create(&tid, NULL, IclSOF_JackMonitorThread, NULL) == 0)
+		if(pthread_create(&tid, NULL, IceLake_JackMonitorThread, NULL) == 0)
 		{
 			pthread_detach(tid);
 			gJackMonitorStarted = 1;
@@ -614,7 +615,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOFAudio_CreateDevice(AudioServerPlugInDriverRef inDriver, CFDictionaryRef inDescription, const AudioServerPlugInClientInfo* inClientInfo, AudioObjectID* outDeviceObjectID)
+static OSStatus	IceLakeAudio_CreateDevice(AudioServerPlugInDriverRef inDriver, CFDictionaryRef inDescription, const AudioServerPlugInClientInfo* inClientInfo, AudioObjectID* outDeviceObjectID)
 {
 	//	This method is used to tell a driver that implements the Transport Manager semantics to
 	//	create an AudioEndpointDevice from a set of AudioEndpoints. Since this driver is not a
@@ -627,13 +628,13 @@ static OSStatus	IclSOFAudio_CreateDevice(AudioServerPlugInDriverRef inDriver, CF
 	OSStatus theAnswer = kAudioHardwareUnsupportedOperationError;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOFAudio_CreateDevice: bad driver reference");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLakeAudio_CreateDevice: bad driver reference");
 
 Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_DestroyDevice(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID)
+static OSStatus	IceLake_DestroyDevice(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID)
 {
 	//	This method is used to tell a driver that implements the Transport Manager semantics to
 	//	destroy an AudioEndpointDevice. Since this driver is not a Transport Manager, we just check
@@ -645,13 +646,13 @@ static OSStatus	IclSOF_DestroyDevice(AudioServerPlugInDriverRef inDriver, AudioO
 	OSStatus theAnswer = kAudioHardwareUnsupportedOperationError;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_DestroyDevice: bad driver reference");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_DestroyDevice: bad driver reference");
 
 Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_AddDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo)
+static OSStatus	IceLake_AddDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo)
 {
 	//	This method is used to inform the driver about a new client that is using the given device.
 	//	This allows the device to act differently depending on who the client is. This driver does
@@ -664,14 +665,14 @@ static OSStatus	IclSOF_AddDeviceClient(AudioServerPlugInDriverRef inDriver, Audi
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_AddDeviceClient: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_AddDeviceClient: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_AddDeviceClient: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_AddDeviceClient: bad device ID");
 
 Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_RemoveDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo)
+static OSStatus	IceLake_RemoveDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, const AudioServerPlugInClientInfo* inClientInfo)
 {
 	//	This method is used to inform the driver about a client that is no longer using the given
 	//	device. This driver does not track clients, so we just check the arguments and return
@@ -683,14 +684,14 @@ static OSStatus	IclSOF_RemoveDeviceClient(AudioServerPlugInDriverRef inDriver, A
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_RemoveDeviceClient: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_RemoveDeviceClient: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_RemoveDeviceClient: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_RemoveDeviceClient: bad device ID");
 
 Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo)
+static OSStatus	IceLake_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo)
 {
 	//	This method is called to tell the device that it can perform the configuation change that it
 	//	had requested via a call to the host method, RequestDeviceConfigurationChange(). The
@@ -712,9 +713,9 @@ static OSStatus	IclSOF_PerformDeviceConfigurationChange(AudioServerPlugInDriverR
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_PerformDeviceConfigurationChange: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_PerformDeviceConfigurationChange: bad device ID");
-	FailWithAction(inChangeAction != 48000, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_PerformDeviceConfigurationChange: bad sample rate");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_PerformDeviceConfigurationChange: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_PerformDeviceConfigurationChange: bad device ID");
+	FailWithAction(inChangeAction != 48000, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_PerformDeviceConfigurationChange: bad sample rate");
 	
 	//	lock the state mutex
 	pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -736,7 +737,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo)
+static OSStatus	IceLake_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt64 inChangeAction, void* inChangeInfo)
 {
 	//	This method is called to tell the driver that a request for a config change has been denied.
 	//	This provides the driver an opportunity to clean up any state associated with the request.
@@ -749,8 +750,8 @@ static OSStatus	IclSOF_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_PerformDeviceConfigurationChange: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_PerformDeviceConfigurationChange: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_PerformDeviceConfigurationChange: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_PerformDeviceConfigurationChange: bad device ID");
 
 Done:
 	return theAnswer;
@@ -758,7 +759,7 @@ Done:
 
 #pragma mark Property Operations
 
-static Boolean	IclSOF_HasProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
+static Boolean	IceLake_HasProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
 {
 	//	This method returns whether or not the given object has the given property.
 	
@@ -766,29 +767,29 @@ static Boolean	IclSOF_HasProperty(AudioServerPlugInDriverRef inDriver, AudioObje
 	Boolean theAnswer = false;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_HasProperty: bad driver reference");
-	FailIf(inAddress == NULL, Done, "IclSOF_HasProperty: no address");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IceLake_HasProperty: bad driver reference");
+	FailIf(inAddress == NULL, Done, "IceLake_HasProperty: no address");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetPropertyData() method.
+	//	property in the IceLake_GetPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_PlugIn:
-			theAnswer = IclSOF_HasPlugInProperty(inDriver, inObjectID, inClientProcessID, inAddress);
+			theAnswer = IceLake_HasPlugInProperty(inDriver, inObjectID, inClientProcessID, inAddress);
 			break;
 		
 		case kObjectID_Box:
-			theAnswer = IclSOF_HasBoxProperty(inDriver, inObjectID, inClientProcessID, inAddress);
+			theAnswer = IceLake_HasBoxProperty(inDriver, inObjectID, inClientProcessID, inAddress);
 			break;
 		
 		case kObjectID_Device:
-			theAnswer = IclSOF_HasDeviceProperty(inDriver, inObjectID, inClientProcessID, inAddress);
+			theAnswer = IceLake_HasDeviceProperty(inDriver, inObjectID, inClientProcessID, inAddress);
 			break;
 		
 		case kObjectID_Stream_Input:
 		case kObjectID_Stream_Output:
-			theAnswer = IclSOF_HasStreamProperty(inDriver, inObjectID, inClientProcessID, inAddress);
+			theAnswer = IceLake_HasStreamProperty(inDriver, inObjectID, inClientProcessID, inAddress);
 			break;
 		
 		case kObjectID_Volume_Input_Master:
@@ -797,7 +798,7 @@ static Boolean	IclSOF_HasProperty(AudioServerPlugInDriverRef inDriver, AudioObje
 		case kObjectID_Mute_Output_Master:
 		case kObjectID_DataSource_Input_Master:
 		case kObjectID_DataSource_Output_Master:
-			theAnswer = IclSOF_HasControlProperty(inDriver, inObjectID, inClientProcessID, inAddress);
+			theAnswer = IceLake_HasControlProperty(inDriver, inObjectID, inClientProcessID, inAddress);
 			break;
 	};
 
@@ -805,7 +806,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_IsPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
+static OSStatus	IceLake_IsPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
 {
 	//	This method returns whether or not the given property on the object can have its value
 	//	changed.
@@ -814,30 +815,30 @@ static OSStatus	IclSOF_IsPropertySettable(AudioServerPlugInDriverRef inDriver, A
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsPropertySettable: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsPropertySettable: no address");
-	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsPropertySettable: no place to put the return value");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_IsPropertySettable: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_IsPropertySettable: no address");
+	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_IsPropertySettable: no place to put the return value");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetPropertyData() method.
+	//	property in the IceLake_GetPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_PlugIn:
-			theAnswer = IclSOF_IsPlugInPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
+			theAnswer = IceLake_IsPlugInPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
 			break;
 		
 		case kObjectID_Box:
-			theAnswer = IclSOF_IsBoxPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
+			theAnswer = IceLake_IsBoxPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
 			break;
 		
 		case kObjectID_Device:
-			theAnswer = IclSOF_IsDevicePropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
+			theAnswer = IceLake_IsDevicePropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
 			break;
 		
 		case kObjectID_Stream_Input:
 		case kObjectID_Stream_Output:
-			theAnswer = IclSOF_IsStreamPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
+			theAnswer = IceLake_IsStreamPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
 			break;
 		
 		case kObjectID_Volume_Input_Master:
@@ -846,7 +847,7 @@ static OSStatus	IclSOF_IsPropertySettable(AudioServerPlugInDriverRef inDriver, A
 		case kObjectID_Mute_Output_Master:
 		case kObjectID_DataSource_Input_Master:
 		case kObjectID_DataSource_Output_Master:
-			theAnswer = IclSOF_IsControlPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
+			theAnswer = IceLake_IsControlPropertySettable(inDriver, inObjectID, inClientProcessID, inAddress, outIsSettable);
 			break;
 				
 		default:
@@ -858,7 +859,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_GetPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
+static OSStatus	IceLake_GetPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
 {
 	//	This method returns the byte size of the property's data.
 	
@@ -866,30 +867,30 @@ static OSStatus	IclSOF_GetPropertyDataSize(AudioServerPlugInDriverRef inDriver, 
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetPropertyDataSize: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPropertyDataSize: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPropertyDataSize: no place to put the return value");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetPropertyDataSize: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetPropertyDataSize: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetPropertyDataSize: no place to put the return value");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetPropertyData() method.
+	//	property in the IceLake_GetPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_PlugIn:
-			theAnswer = IclSOF_GetPlugInPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
+			theAnswer = IceLake_GetPlugInPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
 			break;
 		
 		case kObjectID_Box:
-			theAnswer = IclSOF_GetBoxPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
+			theAnswer = IceLake_GetBoxPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
 			break;
 		
 		case kObjectID_Device:
-			theAnswer = IclSOF_GetDevicePropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
+			theAnswer = IceLake_GetDevicePropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
 			break;
 		
 		case kObjectID_Stream_Input:
 		case kObjectID_Stream_Output:
-			theAnswer = IclSOF_GetStreamPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
+			theAnswer = IceLake_GetStreamPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
 			break;
 		
 		case kObjectID_Volume_Input_Master:
@@ -898,7 +899,7 @@ static OSStatus	IclSOF_GetPropertyDataSize(AudioServerPlugInDriverRef inDriver, 
 		case kObjectID_Mute_Output_Master:
 		case kObjectID_DataSource_Input_Master:
 		case kObjectID_DataSource_Output_Master:
-			theAnswer = IclSOF_GetControlPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
+			theAnswer = IceLake_GetControlPropertyDataSize(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, outDataSize);
 			break;
 				
 		default:
@@ -910,16 +911,16 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_GetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
+static OSStatus	IceLake_GetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
 {
 	//	declare the local variables
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPropertyData: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPropertyData: no place to put the return value size");
-	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPropertyData: no place to put the return value");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetPropertyData: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetPropertyData: no place to put the return value size");
+	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetPropertyData: no place to put the return value");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required.
@@ -929,20 +930,20 @@ static OSStatus	IclSOF_GetPropertyData(AudioServerPlugInDriverRef inDriver, Audi
 	switch(inObjectID)
 	{
 		case kObjectID_PlugIn:
-			theAnswer = IclSOF_GetPlugInPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
+			theAnswer = IceLake_GetPlugInPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
 			break;
 		
 		case kObjectID_Box:
-			theAnswer = IclSOF_GetBoxPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
+			theAnswer = IceLake_GetBoxPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
 			break;
 		
 		case kObjectID_Device:
-			theAnswer = IclSOF_GetDevicePropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
+			theAnswer = IceLake_GetDevicePropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
 			break;
 		
 		case kObjectID_Stream_Input:
 		case kObjectID_Stream_Output:
-			theAnswer = IclSOF_GetStreamPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
+			theAnswer = IceLake_GetStreamPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
 			break;
 		
 		case kObjectID_Volume_Input_Master:
@@ -951,7 +952,7 @@ static OSStatus	IclSOF_GetPropertyData(AudioServerPlugInDriverRef inDriver, Audi
 		case kObjectID_Mute_Output_Master:
 		case kObjectID_DataSource_Input_Master:
 		case kObjectID_DataSource_Output_Master:
-			theAnswer = IclSOF_GetControlPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
+			theAnswer = IceLake_GetControlPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, outDataSize, outData);
 			break;
 				
 		default:
@@ -963,7 +964,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_SetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData)
+static OSStatus	IceLake_SetPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData)
 {
 	//	declare the local variables
 	OSStatus theAnswer = 0;
@@ -971,29 +972,29 @@ static OSStatus	IclSOF_SetPropertyData(AudioServerPlugInDriverRef inDriver, Audi
 	AudioObjectPropertyAddress theChangedAddresses[2];
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetPropertyData: no address");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_SetPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetPropertyData: no address");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetPropertyData() method.
+	//	property in the IceLake_GetPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_PlugIn:
-			theAnswer = IclSOF_SetPlugInPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
+			theAnswer = IceLake_SetPlugInPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
 			break;
 		
 		case kObjectID_Box:
-			theAnswer = IclSOF_SetBoxPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
+			theAnswer = IceLake_SetBoxPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
 			break;
 		
 		case kObjectID_Device:
-			theAnswer = IclSOF_SetDevicePropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
+			theAnswer = IceLake_SetDevicePropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
 			break;
 		
 		case kObjectID_Stream_Input:
 		case kObjectID_Stream_Output:
-			theAnswer = IclSOF_SetStreamPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
+			theAnswer = IceLake_SetStreamPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
 			break;
 		
 		case kObjectID_Volume_Input_Master:
@@ -1002,7 +1003,7 @@ static OSStatus	IclSOF_SetPropertyData(AudioServerPlugInDriverRef inDriver, Audi
 		case kObjectID_Mute_Output_Master:
 		case kObjectID_DataSource_Input_Master:
 		case kObjectID_DataSource_Output_Master:
-			theAnswer = IclSOF_SetControlPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
+			theAnswer = IceLake_SetControlPropertyData(inDriver, inObjectID, inClientProcessID, inAddress, inQualifierDataSize, inQualifierData, inDataSize, inData, &theNumberPropertiesChanged, theChangedAddresses);
 			break;
 				
 		default:
@@ -1022,7 +1023,7 @@ Done:
 
 #pragma mark PlugIn Property Operations
 
-static Boolean	IclSOF_HasPlugInProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
+static Boolean	IceLake_HasPlugInProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
 {
 	//	This method returns whether or not the plug-in object has the given property.
 	
@@ -1032,14 +1033,14 @@ static Boolean	IclSOF_HasPlugInProperty(AudioServerPlugInDriverRef inDriver, Aud
 	Boolean theAnswer = false;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_HasPlugInProperty: bad driver reference");
-	FailIf(inAddress == NULL, Done, "IclSOF_HasPlugInProperty: no address");
-	FailIf(inObjectID != kObjectID_PlugIn, Done, "IclSOF_HasPlugInProperty: not the plug-in object");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IceLake_HasPlugInProperty: bad driver reference");
+	FailIf(inAddress == NULL, Done, "IceLake_HasPlugInProperty: no address");
+	FailIf(inObjectID != kObjectID_PlugIn, Done, "IceLake_HasPlugInProperty: not the plug-in object");
 	
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetPlugInPropertyData() method.
+	//	property in the IceLake_GetPlugInPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -1060,7 +1061,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_IsPlugInPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
+static OSStatus	IceLake_IsPlugInPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
 {
 	//	This method returns whether or not the given property on the plug-in object can have its
 	//	value changed.
@@ -1071,14 +1072,14 @@ static OSStatus	IclSOF_IsPlugInPropertySettable(AudioServerPlugInDriverRef inDri
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsPlugInPropertySettable: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsPlugInPropertySettable: no address");
-	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsPlugInPropertySettable: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsPlugInPropertySettable: not the plug-in object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_IsPlugInPropertySettable: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_IsPlugInPropertySettable: no address");
+	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_IsPlugInPropertySettable: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_IsPlugInPropertySettable: not the plug-in object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetPlugInPropertyData() method.
+	//	property in the IceLake_GetPlugInPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -1103,7 +1104,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_GetPlugInPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
+static OSStatus	IceLake_GetPlugInPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
 {
 	//	This method returns the byte size of the property's data.
 	
@@ -1113,14 +1114,14 @@ static OSStatus	IclSOF_GetPlugInPropertyDataSize(AudioServerPlugInDriverRef inDr
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetPlugInPropertyDataSize: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPlugInPropertyDataSize: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPlugInPropertyDataSize: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetPlugInPropertyDataSize: not the plug-in object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetPlugInPropertyDataSize: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetPlugInPropertyDataSize: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetPlugInPropertyDataSize: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetPlugInPropertyDataSize: not the plug-in object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetPlugInPropertyData() method.
+	//	property in the IceLake_GetPlugInPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -1186,7 +1187,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
+static OSStatus	IceLake_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
 {
 	#pragma unused(inClientProcessID)
 	
@@ -1195,11 +1196,11 @@ static OSStatus	IclSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver
 	UInt32 theNumberItemsToFetch;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetPlugInPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPlugInPropertyData: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPlugInPropertyData: no place to put the return value size");
-	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetPlugInPropertyData: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetPlugInPropertyData: not the plug-in object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetPlugInPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetPlugInPropertyData: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetPlugInPropertyData: no place to put the return value size");
+	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetPlugInPropertyData: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetPlugInPropertyData: not the plug-in object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required.
@@ -1210,29 +1211,29 @@ static OSStatus	IclSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver
 	{
 		case kAudioObjectPropertyBaseClass:
 			//	The base class for kAudioPlugInClassID is kAudioObjectClassID
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the plug-in");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the plug-in");
 			*((AudioClassID*)outData) = kAudioObjectClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyClass:
 			//	The class is always kAudioPlugInClassID for regular drivers
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the plug-in");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the plug-in");
 			*((AudioClassID*)outData) = kAudioPlugInClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyOwner:
 			//	The plug-in doesn't have an owning object
-			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the plug-in");
+			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the plug-in");
 			*((AudioObjectID*)outData) = kAudioObjectUnknown;
 			*outDataSize = sizeof(AudioObjectID);
 			break;
 			
 		case kAudioObjectPropertyManufacturer:
 			//	This is the human readable name of the maker of the plug-in.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the plug-in");
-			*((CFStringRef*)outData) = CFSTR("IclSOFAudio");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetPlugInPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the plug-in");
+			*((CFStringRef*)outData) = CFSTR("Ice Lake Audio");
 			*outDataSize = sizeof(CFStringRef);
 			break;
 			
@@ -1291,9 +1292,9 @@ static OSStatus	IclSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver
 			//	just the one box. Note that it is not an error if the string in the
 			//	qualifier doesn't match any devices. In such case, kAudioObjectUnknown is
 			//	the object ID to return.
-			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: not enough space for the return value of kAudioPlugInPropertyTranslateUIDToBox");
-			FailWithAction(inQualifierDataSize == sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: the qualifier is the wrong size for kAudioPlugInPropertyTranslateUIDToBox");
-			FailWithAction(inQualifierData == NULL, theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: no qualifier for kAudioPlugInPropertyTranslateUIDToBox");
+			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetPlugInPropertyData: not enough space for the return value of kAudioPlugInPropertyTranslateUIDToBox");
+			FailWithAction(inQualifierDataSize == sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetPlugInPropertyData: the qualifier is the wrong size for kAudioPlugInPropertyTranslateUIDToBox");
+			FailWithAction(inQualifierData == NULL, theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetPlugInPropertyData: no qualifier for kAudioPlugInPropertyTranslateUIDToBox");
 			if(CFStringCompare(*((CFStringRef*)inQualifierData), CFSTR(kBox_UID), 0) == kCFCompareEqualTo)
 			{
 				*((AudioObjectID*)outData) = kObjectID_Box;
@@ -1334,9 +1335,9 @@ static OSStatus	IclSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver
 			//	just the one device. Note that it is not an error if the string in the
 			//	qualifier doesn't match any devices. In such case, kAudioObjectUnknown is
 			//	the object ID to return.
-			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: not enough space for the return value of kAudioPlugInPropertyTranslateUIDToDevice");
-			FailWithAction(inQualifierDataSize == sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: the qualifier is the wrong size for kAudioPlugInPropertyTranslateUIDToDevice");
-			FailWithAction(inQualifierData == NULL, theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: no qualifier for kAudioPlugInPropertyTranslateUIDToDevice");
+			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetPlugInPropertyData: not enough space for the return value of kAudioPlugInPropertyTranslateUIDToDevice");
+			FailWithAction(inQualifierDataSize == sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetPlugInPropertyData: the qualifier is the wrong size for kAudioPlugInPropertyTranslateUIDToDevice");
+			FailWithAction(inQualifierData == NULL, theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetPlugInPropertyData: no qualifier for kAudioPlugInPropertyTranslateUIDToDevice");
 			if(CFStringCompare(*((CFStringRef*)inQualifierData), CFSTR(kDevice_UID), 0) == kCFCompareEqualTo)
 			{
 				*((AudioObjectID*)outData) = kObjectID_Device;
@@ -1352,7 +1353,7 @@ static OSStatus	IclSOF_GetPlugInPropertyData(AudioServerPlugInDriverRef inDriver
 			//	The resource bundle is a path relative to the path of the plug-in's bundle.
 			//	To specify that the plug-in bundle itself should be used, we just return the
 			//	empty string.
-			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetPlugInPropertyData: not enough space for the return value of kAudioPlugInPropertyResourceBundle");
+			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetPlugInPropertyData: not enough space for the return value of kAudioPlugInPropertyResourceBundle");
 			*((CFStringRef*)outData) = CFSTR("");
 			*outDataSize = sizeof(CFStringRef);
 			break;
@@ -1366,7 +1367,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_SetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
+static OSStatus	IceLake_SetPlugInPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData, inDataSize, inData)
 	
@@ -1374,18 +1375,18 @@ static OSStatus	IclSOF_SetPlugInPropertyData(AudioServerPlugInDriverRef inDriver
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetPlugInPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetPlugInPropertyData: no address");
-	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetPlugInPropertyData: no place to return the number of properties that changed");
-	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetPlugInPropertyData: no place to return the properties that changed");
-	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetPlugInPropertyData: not the plug-in object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_SetPlugInPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetPlugInPropertyData: no address");
+	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetPlugInPropertyData: no place to return the number of properties that changed");
+	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetPlugInPropertyData: no place to return the properties that changed");
+	FailWithAction(inObjectID != kObjectID_PlugIn, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_SetPlugInPropertyData: not the plug-in object");
 	
 	//	initialize the returned number of changed properties
 	*outNumberPropertiesChanged = 0;
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetPlugInPropertyData() method.
+	//	property in the IceLake_GetPlugInPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		default:
@@ -1399,7 +1400,7 @@ Done:
 
 #pragma mark Box Property Operations
 
-static Boolean	IclSOF_HasBoxProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
+static Boolean	IceLake_HasBoxProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
 {
 	//	This method returns whether or not the box object has the given property.
 	
@@ -1409,14 +1410,14 @@ static Boolean	IclSOF_HasBoxProperty(AudioServerPlugInDriverRef inDriver, AudioO
 	Boolean theAnswer = false;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_HasBoxProperty: bad driver reference");
-	FailIf(inAddress == NULL, Done, "IclSOF_HasBoxProperty: no address");
-	FailIf(inObjectID != kObjectID_Box, Done, "IclSOF_HasBoxProperty: not the box object");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IceLake_HasBoxProperty: bad driver reference");
+	FailIf(inAddress == NULL, Done, "IceLake_HasBoxProperty: no address");
+	FailIf(inObjectID != kObjectID_Box, Done, "IceLake_HasBoxProperty: not the box object");
 	
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetBoxPropertyData() method.
+	//	property in the IceLake_GetBoxPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -1446,7 +1447,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_IsBoxPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
+static OSStatus	IceLake_IsBoxPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
 {
 	//	This method returns whether or not the given property on the plug-in object can have its
 	//	value changed.
@@ -1457,14 +1458,14 @@ static OSStatus	IclSOF_IsBoxPropertySettable(AudioServerPlugInDriverRef inDriver
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsBoxPropertySettable: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsBoxPropertySettable: no address");
-	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsBoxPropertySettable: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsBoxPropertySettable: not the plug-in object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_IsBoxPropertySettable: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_IsBoxPropertySettable: no address");
+	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_IsBoxPropertySettable: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_IsBoxPropertySettable: not the plug-in object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetBoxPropertyData() method.
+	//	property in the IceLake_GetBoxPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -1501,7 +1502,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_GetBoxPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
+static OSStatus	IceLake_GetBoxPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
 {
 	//	This method returns the byte size of the property's data.
 	
@@ -1511,14 +1512,14 @@ static OSStatus	IclSOF_GetBoxPropertyDataSize(AudioServerPlugInDriverRef inDrive
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetBoxPropertyDataSize: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetBoxPropertyDataSize: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetBoxPropertyDataSize: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetBoxPropertyDataSize: not the plug-in object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetBoxPropertyDataSize: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetBoxPropertyDataSize: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetBoxPropertyDataSize: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetBoxPropertyDataSize: not the plug-in object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetBoxPropertyData() method.
+	//	property in the IceLake_GetBoxPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -1610,7 +1611,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
+static OSStatus	IceLake_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData)
 	
@@ -1618,11 +1619,11 @@ static OSStatus	IclSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetBoxPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetBoxPropertyData: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetBoxPropertyData: no place to put the return value size");
-	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetBoxPropertyData: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetBoxPropertyData: not the plug-in object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetBoxPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetBoxPropertyData: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetBoxPropertyData: no place to put the return value size");
+	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetBoxPropertyData: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetBoxPropertyData: not the plug-in object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required.
@@ -1633,28 +1634,28 @@ static OSStatus	IclSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 	{
 		case kAudioObjectPropertyBaseClass:
 			//	The base class for kAudioBoxClassID is kAudioObjectClassID
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the box");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the box");
 			*((AudioClassID*)outData) = kAudioObjectClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyClass:
 			//	The class is always kAudioBoxClassID for regular drivers
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the box");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the box");
 			*((AudioClassID*)outData) = kAudioBoxClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyOwner:
 			//	The owner is the plug-in object
-			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the box");
+			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the box");
 			*((AudioObjectID*)outData) = kObjectID_PlugIn;
 			*outDataSize = sizeof(AudioObjectID);
 			break;
 			
 		case kAudioObjectPropertyName:
 			//	This is the human readable name of the maker of the box.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			*((CFStringRef*)outData) = gBox_Name;
 			pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -1667,15 +1668,15 @@ static OSStatus	IclSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 			
 		case kAudioObjectPropertyModelName:
 			//	This is the human readable name of the maker of the box.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
-			*((CFStringRef*)outData) = CFSTR("IclSOFAudio");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
+			*((CFStringRef*)outData) = CFSTR("Ice Lake Audio");
 			*outDataSize = sizeof(CFStringRef);
 			break;
 			
 		case kAudioObjectPropertyManufacturer:
 			//	This is the human readable name of the maker of the box.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
-			*((CFStringRef*)outData) = CFSTR("IclSOFAudio");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
+			*((CFStringRef*)outData) = CFSTR("Ice Lake Audio");
 			*outDataSize = sizeof(CFStringRef);
 			break;
 			
@@ -1686,28 +1687,28 @@ static OSStatus	IclSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 			
 		case kAudioObjectPropertyIdentify:
 			//	This is used to highling the device in the UI, but it's value has no meaning
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyIdentify for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyIdentify for the box");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
 			
 		case kAudioObjectPropertySerialNumber:
 			//	This is the human readable serial number of the box.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertySerialNumber for the box");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertySerialNumber for the box");
 			*((CFStringRef*)outData) = CFSTR("00000001");
 			*outDataSize = sizeof(CFStringRef);
 			break;
 			
 		case kAudioObjectPropertyFirmwareVersion:
 			//	This is the human readable firmware version of the box.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyFirmwareVersion for the box");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyFirmwareVersion for the box");
 			*((CFStringRef*)outData) = CFSTR("1.0");
 			*outDataSize = sizeof(CFStringRef);
 			break;
 			
 		case kAudioBoxPropertyBoxUID:
 			//	Boxes have UIDs the same as devices
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the box");
 			*((CFStringRef*)outData) = CFSTR(kBox_UID);
 			break;
 			
@@ -1715,42 +1716,42 @@ static OSStatus	IclSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 			//	This value represents how the device is attached to the system. This can be
 			//	any 32 bit integer, but common values for this property are defined in
 			//	<CoreAudio/AudioHardwareBase.h>
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioDevicePropertyTransportType for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioDevicePropertyTransportType for the box");
 			*((UInt32*)outData) = kAudioDeviceTransportTypeBuiltIn;
 			*outDataSize = sizeof(UInt32);
 			break;
 			
 		case kAudioBoxPropertyHasAudio:
 			//	Indicates whether or not the box has audio capabilities
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyHasAudio for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyHasAudio for the box");
 			*((UInt32*)outData) = 1;
 			*outDataSize = sizeof(UInt32);
 			break;
 			
 		case kAudioBoxPropertyHasVideo:
 			//	Indicates whether or not the box has video capabilities
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyHasVideo for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyHasVideo for the box");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
 			
 		case kAudioBoxPropertyHasMIDI:
 			//	Indicates whether or not the box has MIDI capabilities
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyHasMIDI for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyHasMIDI for the box");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
 			
 		case kAudioBoxPropertyIsProtected:
 			//	Indicates whether or not the box has requires authentication to use
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyIsProtected for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyIsProtected for the box");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
 			
 		case kAudioBoxPropertyAcquired:
 			//	When set to a non-zero value, the device is acquired for use by the local machine
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyAcquired for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyAcquired for the box");
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			*((UInt32*)outData) = gBox_Acquired ? 1 : 0;
 			pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -1759,7 +1760,7 @@ static OSStatus	IclSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 			
 		case kAudioBoxPropertyAcquisitionFailed:
 			//	This is used for notifications to say when an attempt to acquire a device has failed.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyAcquisitionFailed for the box");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyAcquisitionFailed for the box");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -1769,7 +1770,7 @@ static OSStatus	IclSOF_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			if(gBox_Acquired)
 			{
-				FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyDeviceList for the box");
+				FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetBoxPropertyData: not enough space for the return value of kAudioBoxPropertyDeviceList for the box");
 				*((AudioObjectID*)outData) = kObjectID_Device;
 				*outDataSize = sizeof(AudioObjectID);
 			}
@@ -1789,7 +1790,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_SetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
+static OSStatus	IceLake_SetBoxPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData, inDataSize, inData)
 	
@@ -1797,24 +1798,24 @@ static OSStatus	IclSOF_SetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetBoxPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetBoxPropertyData: no address");
-	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetBoxPropertyData: no place to return the number of properties that changed");
-	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetBoxPropertyData: no place to return the properties that changed");
-	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetBoxPropertyData: not the box object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_SetBoxPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetBoxPropertyData: no address");
+	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetBoxPropertyData: no place to return the number of properties that changed");
+	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetBoxPropertyData: no place to return the properties that changed");
+	FailWithAction(inObjectID != kObjectID_Box, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_SetBoxPropertyData: not the box object");
 	
 	//	initialize the returned number of changed properties
 	*outNumberPropertiesChanged = 0;
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetPlugInPropertyData() method.
+	//	property in the IceLake_GetPlugInPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyName:
 			//	Boxes should allow their name to be editable
 			{
-				FailWithAction(inDataSize != sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetBoxPropertyData: wrong size for the data for kAudioObjectPropertyName");
+				FailWithAction(inDataSize != sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_SetBoxPropertyData: wrong size for the data for kAudioObjectPropertyName");
 				CFStringRef* theNewName = (CFStringRef*)inData;
 				pthread_mutex_lock(&gPlugIn_StateMutex);
 				if((theNewName != NULL) && (*theNewName != NULL))
@@ -1840,7 +1841,7 @@ static OSStatus	IclSOF_SetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 			//	of this property should only send the notificaiton if the hardware wants the app to
 			//	flash it's UI for the device.
 			{
-				FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetBoxPropertyData: wrong size for the data for kAudioObjectPropertyIdentify");
+				FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_SetBoxPropertyData: wrong size for the data for kAudioObjectPropertyIdentify");
 				dispatch_after(dispatch_time(0, 2ULL * 1000ULL * 1000ULL * 1000ULL), dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0),	^()
 																																		{
 																																			AudioObjectPropertyAddress theAddress = { kAudioObjectPropertyIdentify, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
@@ -1852,7 +1853,7 @@ static OSStatus	IclSOF_SetBoxPropertyData(AudioServerPlugInDriverRef inDriver, A
 		case kAudioBoxPropertyAcquired:
 			//	When the box is acquired, it means the contents, namely the device, are available to the system
 			{
-				FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetBoxPropertyData: wrong size for the data for kAudioBoxPropertyAcquired");
+				FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_SetBoxPropertyData: wrong size for the data for kAudioBoxPropertyAcquired");
 				pthread_mutex_lock(&gPlugIn_StateMutex);
 				if(gBox_Acquired != (*((UInt32*)inData) != 0))
 				{
@@ -1891,7 +1892,7 @@ Done:
 
 #pragma mark Device Property Operations
 
-static Boolean	IclSOF_HasDeviceProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
+static Boolean	IceLake_HasDeviceProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
 {
 	//	This method returns whether or not the given object has the given property.
 	
@@ -1901,13 +1902,13 @@ static Boolean	IclSOF_HasDeviceProperty(AudioServerPlugInDriverRef inDriver, Aud
 	Boolean theAnswer = false;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_HasDeviceProperty: bad driver reference");
-	FailIf(inAddress == NULL, Done, "IclSOF_HasDeviceProperty: no address");
-	FailIf(inObjectID != kObjectID_Device, Done, "IclSOF_HasDeviceProperty: not the device object");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IceLake_HasDeviceProperty: bad driver reference");
+	FailIf(inAddress == NULL, Done, "IceLake_HasDeviceProperty: no address");
+	FailIf(inObjectID != kObjectID_Device, Done, "IceLake_HasDeviceProperty: not the device object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetDevicePropertyData() method.
+	//	property in the IceLake_GetDevicePropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -1947,7 +1948,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_IsDevicePropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
+static OSStatus	IceLake_IsDevicePropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
 {
 	//	This method returns whether or not the given property on the object can have its value
 	//	changed.
@@ -1958,14 +1959,14 @@ static OSStatus	IclSOF_IsDevicePropertySettable(AudioServerPlugInDriverRef inDri
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsDevicePropertySettable: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsDevicePropertySettable: no address");
-	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsDevicePropertySettable: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsDevicePropertySettable: not the device object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_IsDevicePropertySettable: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_IsDevicePropertySettable: no address");
+	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_IsDevicePropertySettable: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_IsDevicePropertySettable: not the device object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetDevicePropertyData() method.
+	//	property in the IceLake_GetDevicePropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -2009,7 +2010,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_GetDevicePropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
+static OSStatus	IceLake_GetDevicePropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
 {
 	//	This method returns the byte size of the property's data.
 	
@@ -2019,14 +2020,14 @@ static OSStatus	IclSOF_GetDevicePropertyDataSize(AudioServerPlugInDriverRef inDr
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetDevicePropertyDataSize: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetDevicePropertyDataSize: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetDevicePropertyDataSize: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetDevicePropertyDataSize: not the device object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetDevicePropertyDataSize: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetDevicePropertyDataSize: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetDevicePropertyDataSize: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetDevicePropertyDataSize: not the device object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetDevicePropertyData() method.
+	//	property in the IceLake_GetDevicePropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -2168,7 +2169,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
+static OSStatus	IceLake_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData)
 	
@@ -2178,11 +2179,11 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 	UInt32 theItemIndex;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetDevicePropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetDevicePropertyData: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetDevicePropertyData: no place to put the return value size");
-	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetDevicePropertyData: no place to put the return value");
-	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetDevicePropertyData: not the device object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetDevicePropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetDevicePropertyData: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetDevicePropertyData: no place to put the return value size");
+	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetDevicePropertyData: no place to put the return value");
+	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetDevicePropertyData: not the device object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required.
@@ -2193,35 +2194,35 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 	{
 		case kAudioObjectPropertyBaseClass:
 			//	The base class for kAudioDeviceClassID is kAudioObjectClassID
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the device");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the device");
 			*((AudioClassID*)outData) = kAudioObjectClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyClass:
 			//	The class is always kAudioDeviceClassID for devices created by drivers
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyClass for the device");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyClass for the device");
 			*((AudioClassID*)outData) = kAudioDeviceClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyOwner:
 			//	The device's owner is the plug-in object
-			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the device");
+			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the device");
 			*((AudioObjectID*)outData) = kObjectID_PlugIn;
 			*outDataSize = sizeof(AudioObjectID);
 			break;
 			
 		case kAudioObjectPropertyName:
 			//	This is the human readable name of the device.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the device");
-			*((CFStringRef*)outData) = CFSTR("ICL SOF Audio");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the device");
+			*((CFStringRef*)outData) = CFSTR("Ice Lake Audio");
 			*outDataSize = sizeof(CFStringRef);
 			break;
 			
 		case kAudioObjectPropertyManufacturer:
 			//	This is the human readable name of the maker of the plug-in.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the device");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioObjectPropertyManufacturer for the device");
 			*((CFStringRef*)outData) = CFSTR("Infinix");
 			*outDataSize = sizeof(CFStringRef);
 			break;
@@ -2287,7 +2288,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	This is a CFString that is a persistent token that can identify the same
 			//	audio device across boot sessions. Note that two instances of the same
 			//	device must have different values for this property.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceUID for the device");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceUID for the device");
 			*((CFStringRef*)outData) = CFSTR(kDevice_UID);
 			*outDataSize = sizeof(CFStringRef);
 			break;
@@ -2296,7 +2297,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	This is a CFString that is a persistent token that can identify audio
 			//	devices that are the same kind of device. Note that two instances of the
 			//	save device must have the same value for this property.
-			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyModelUID for the device");
+			FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyModelUID for the device");
 			*((CFStringRef*)outData) = CFSTR(kDevice_ModelUID);
 			*outDataSize = sizeof(CFStringRef);
 			break;
@@ -2305,7 +2306,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	This value represents how the device is attached to the system. This can be
 			//	any 32 bit integer, but common values for this property are defined in
 			//	<CoreAudio/AudioHardwareBase.h>
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyTransportType for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyTransportType for the device");
 			*((UInt32*)outData) = kAudioDeviceTransportTypeBuiltIn;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2347,7 +2348,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	devices are synchronized in hardware. Note that a device that either can't
 			//	be synchronized with others or doesn't know should return 0 for this
 			//	property.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyClockDomain for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyClockDomain for the device");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2356,7 +2357,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	This property returns whether or not the device is alive. Note that it is
 			//	note uncommon for a device to be dead but still momentarily availble in the
 			//	device list. In the case of this device, it will always be alive.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceIsAlive for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceIsAlive for the device");
 			*((UInt32*)outData) = 1;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2364,7 +2365,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 		case kAudioDevicePropertyDeviceIsRunning:
 			//	This property returns whether or not IO is running for the device. Note that
 			//	we need to take both the state lock to check this value for thread safety.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceIsRunning for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceIsRunning for the device");
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			*((UInt32*)outData) = ((gDevice_IOIsRunning > 0) > 0) ? 1 : 0;
 			pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -2376,7 +2377,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	default device for content. This is the device that iTunes and QuickTime
 			//	will use to play their content on and FaceTime will use as it's microhphone.
 			//	Nearly all devices should allow for this.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceCanBeDefaultDevice for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceCanBeDefaultDevice for the device");
 			*((UInt32*)outData) = 1;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2386,7 +2387,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	default device. This is the device that is used to play interface sounds and
 			//	other incidental or UI-related sounds on. Most devices should allow this
 			//	although devices with lots of latency may not want to.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceCanBeDefaultSystemDevice for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceCanBeDefaultSystemDevice for the device");
 			*((UInt32*)outData) = 1;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2394,7 +2395,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 		case kAudioDevicePropertyLatency:
 			//	This property returns the presentation latency of the device. For this,
 			//	device, the value is 0 due to the fact that it always vends silence.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyLatency for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyLatency for the device");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2488,7 +2489,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 
 		case kAudioDevicePropertySafetyOffset:
 			//	How far ahead of DMA position CoreAudio should write (in frames)
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertySafetyOffset for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertySafetyOffset for the device");
 			*((UInt32*)outData) = 128;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2496,7 +2497,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 		case kAudioDevicePropertyNominalSampleRate:
 			//	This property returns the nominal sample rate of the device. Note that we
 			//	only need to take the state lock to get this value.
-			FailWithAction(inDataSize < sizeof(Float64), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyNominalSampleRate for the device");
+			FailWithAction(inDataSize < sizeof(Float64), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyNominalSampleRate for the device");
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			*((Float64*)outData) = gDevice_SampleRate;
 			pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -2537,7 +2538,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 		
 		case kAudioDevicePropertyIsHidden:
 			//	This returns whether or not the device is visible to clients.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyIsHidden for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyIsHidden for the device");
 			*((UInt32*)outData) = 0;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2545,7 +2546,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 		case kAudioDevicePropertyPreferredChannelsForStereo:
 			//	This property returns which two channesl to use as left/right for stereo
 			//	data by default. Note that the channel numbers are 1-based.
-			FailWithAction(inDataSize < (2 * sizeof(UInt32)), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyPreferredChannelsForStereo for the device");
+			FailWithAction(inDataSize < (2 * sizeof(UInt32)), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyPreferredChannelsForStereo for the device");
 			((UInt32*)outData)[0] = 1;
 			((UInt32*)outData)[1] = 2;
 			*outDataSize = 2 * sizeof(UInt32);
@@ -2557,7 +2558,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			{
 				//	calcualte how big the
 				UInt32 theACLSize = offsetof(AudioChannelLayout, mChannelDescriptions) + (2 * sizeof(AudioChannelDescription));
-				FailWithAction(inDataSize < theACLSize, theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyPreferredChannelLayout for the device");
+				FailWithAction(inDataSize < theACLSize, theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyPreferredChannelLayout for the device");
 				((AudioChannelLayout*)outData)->mChannelLayoutTag = kAudioChannelLayoutTag_UseChannelDescriptions;
 				((AudioChannelLayout*)outData)->mChannelBitmap = 0;
 				((AudioChannelLayout*)outData)->mNumberChannelDescriptions = 2;
@@ -2576,7 +2577,7 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 		case kAudioDevicePropertyZeroTimeStampPeriod:
 			//	This property returns how many frames the HAL should expect to see between
 			//	successive sample times in the zero time stamps this device provides.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyZeroTimeStampPeriod for the device");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyZeroTimeStampPeriod for the device");
 			*((UInt32*)outData) = kDevice_RingBufferSize;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2584,11 +2585,11 @@ static OSStatus	IclSOF_GetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 		case kAudioDevicePropertyIcon:
 			{
 				//	This is a CFURL that points to the device's Icon in the plug-in's resource bundle.
-				FailWithAction(inDataSize < sizeof(CFURLRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceUID for the device");
+				FailWithAction(inDataSize < sizeof(CFURLRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetDevicePropertyData: not enough space for the return value of kAudioDevicePropertyDeviceUID for the device");
 				CFBundleRef theBundle = CFBundleGetBundleWithIdentifier(CFSTR(kPlugIn_BundleID));
-				FailWithAction(theBundle == NULL, theAnswer = kAudioHardwareUnspecifiedError, Done, "IclSOF_GetDevicePropertyData: could not get the plug-in bundle for kAudioDevicePropertyIcon");
+				FailWithAction(theBundle == NULL, theAnswer = kAudioHardwareUnspecifiedError, Done, "IceLake_GetDevicePropertyData: could not get the plug-in bundle for kAudioDevicePropertyIcon");
 				CFURLRef theURL = CFBundleCopyResourceURL(theBundle, CFSTR("DeviceIcon.icns"), NULL, NULL);
-				FailWithAction(theURL == NULL, theAnswer = kAudioHardwareUnspecifiedError, Done, "IclSOF_GetDevicePropertyData: could not get the URL for kAudioDevicePropertyIcon");
+				FailWithAction(theURL == NULL, theAnswer = kAudioHardwareUnspecifiedError, Done, "IceLake_GetDevicePropertyData: could not get the URL for kAudioDevicePropertyIcon");
 				*((CFURLRef*)outData) = theURL;
 				*outDataSize = sizeof(CFURLRef);
 			}
@@ -2603,7 +2604,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_SetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
+static OSStatus	IceLake_SetDevicePropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData)
 	
@@ -2613,18 +2614,18 @@ static OSStatus	IclSOF_SetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 	UInt64 theNewSampleRate;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetDevicePropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetDevicePropertyData: no address");
-	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetDevicePropertyData: no place to return the number of properties that changed");
-	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetDevicePropertyData: no place to return the properties that changed");
-	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetDevicePropertyData: not the device object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_SetDevicePropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetDevicePropertyData: no address");
+	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetDevicePropertyData: no place to return the number of properties that changed");
+	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetDevicePropertyData: no place to return the properties that changed");
+	FailWithAction(inObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_SetDevicePropertyData: not the device object");
 	
 	//	initialize the returned number of changed properties
 	*outNumberPropertiesChanged = 0;
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetDevicePropertyData() method.
+	//	property in the IceLake_GetDevicePropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioDevicePropertyNominalSampleRate:
@@ -2632,8 +2633,8 @@ static OSStatus	IclSOF_SetDevicePropertyData(AudioServerPlugInDriverRef inDriver
 			//	RequestConfigChange/PerformConfigChange machinery.
 
 			//	check the arguments
-			FailWithAction(inDataSize != sizeof(Float64), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetDevicePropertyData: wrong size for the data for kAudioDevicePropertyNominalSampleRate");
-			FailWithAction(*((const Float64*)inData) != 48000.0, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetDevicePropertyData: unsupported value for kAudioDevicePropertyNominalSampleRate");
+			FailWithAction(inDataSize != sizeof(Float64), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_SetDevicePropertyData: wrong size for the data for kAudioDevicePropertyNominalSampleRate");
+			FailWithAction(*((const Float64*)inData) != 48000.0, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetDevicePropertyData: unsupported value for kAudioDevicePropertyNominalSampleRate");
 			
 			//	make sure that the new value is different than the old value
 			pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -2659,7 +2660,7 @@ Done:
 
 #pragma mark Stream Property Operations
 
-static Boolean	IclSOF_HasStreamProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
+static Boolean	IceLake_HasStreamProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
 {
 	//	This method returns whether or not the given object has the given property.
 	
@@ -2669,13 +2670,13 @@ static Boolean	IclSOF_HasStreamProperty(AudioServerPlugInDriverRef inDriver, Aud
 	Boolean theAnswer = false;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_HasStreamProperty: bad driver reference");
-	FailIf(inAddress == NULL, Done, "IclSOF_HasStreamProperty: no address");
-	FailIf((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), Done, "IclSOF_HasStreamProperty: not a stream object");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IceLake_HasStreamProperty: bad driver reference");
+	FailIf(inAddress == NULL, Done, "IceLake_HasStreamProperty: no address");
+	FailIf((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), Done, "IceLake_HasStreamProperty: not a stream object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetStreamPropertyData() method.
+	//	property in the IceLake_GetStreamPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -2699,7 +2700,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_IsStreamPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
+static OSStatus	IceLake_IsStreamPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
 {
 	//	This method returns whether or not the given property on the object can have its value
 	//	changed.
@@ -2710,14 +2711,14 @@ static OSStatus	IclSOF_IsStreamPropertySettable(AudioServerPlugInDriverRef inDri
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsStreamPropertySettable: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsStreamPropertySettable: no address");
-	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsStreamPropertySettable: no place to put the return value");
-	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsStreamPropertySettable: not a stream object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_IsStreamPropertySettable: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_IsStreamPropertySettable: no address");
+	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_IsStreamPropertySettable: no place to put the return value");
+	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_IsStreamPropertySettable: not a stream object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetStreamPropertyData() method.
+	//	property in the IceLake_GetStreamPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -2748,7 +2749,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_GetStreamPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
+static OSStatus	IceLake_GetStreamPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
 {
 	//	This method returns the byte size of the property's data.
 	
@@ -2758,14 +2759,14 @@ static OSStatus	IclSOF_GetStreamPropertyDataSize(AudioServerPlugInDriverRef inDr
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetStreamPropertyDataSize: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetStreamPropertyDataSize: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetStreamPropertyDataSize: no place to put the return value");
-	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetStreamPropertyDataSize: not a stream object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetStreamPropertyDataSize: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetStreamPropertyDataSize: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetStreamPropertyDataSize: no place to put the return value");
+	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetStreamPropertyDataSize: not a stream object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetStreamPropertyData() method.
+	//	property in the IceLake_GetStreamPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioObjectPropertyBaseClass:
@@ -2823,7 +2824,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
+static OSStatus	IceLake_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData)
 	
@@ -2832,11 +2833,11 @@ static OSStatus	IclSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 	UInt32 theNumberItemsToFetch;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetStreamPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetStreamPropertyData: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetStreamPropertyData: no place to put the return value size");
-	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetStreamPropertyData: no place to put the return value");
-	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetStreamPropertyData: not a stream object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetStreamPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetStreamPropertyData: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetStreamPropertyData: no place to put the return value size");
+	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetStreamPropertyData: no place to put the return value");
+	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetStreamPropertyData: not a stream object");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required.
@@ -2847,21 +2848,21 @@ static OSStatus	IclSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 	{
 		case kAudioObjectPropertyBaseClass:
 			//	The base class for kAudioStreamClassID is kAudioObjectClassID
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the stream");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetStreamPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the stream");
 			*((AudioClassID*)outData) = kAudioObjectClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyClass:
 			//	The class is always kAudioStreamClassID for streams created by drivers
-			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the stream");
+			FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetStreamPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the stream");
 			*((AudioClassID*)outData) = kAudioStreamClassID;
 			*outDataSize = sizeof(AudioClassID);
 			break;
 			
 		case kAudioObjectPropertyOwner:
 			//	The stream's owner is the device object
-			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the stream");
+			FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetStreamPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the stream");
 			*((AudioObjectID*)outData) = kObjectID_Device;
 			*outDataSize = sizeof(AudioObjectID);
 			break;
@@ -2875,7 +2876,7 @@ static OSStatus	IclSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 			//	This property tells the device whether or not the given stream is going to
 			//	be used for IO. Note that we need to take the state lock to examine this
 			//	value.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyIsActive for the stream");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyIsActive for the stream");
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			*((UInt32*)outData) = (inObjectID == kObjectID_Stream_Input) ? gStream_Input_IsActive : gStream_Output_IsActive;
 			pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -2884,7 +2885,7 @@ static OSStatus	IclSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 
 		case kAudioStreamPropertyDirection:
 			//	This returns whether the stream is an input stream or an output stream.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyDirection for the stream");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyDirection for the stream");
 			*((UInt32*)outData) = (inObjectID == kObjectID_Stream_Input) ? 1 : 0;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2893,7 +2894,7 @@ static OSStatus	IclSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 			//	This returns a value that indicates what is at the other end of the stream
 			//	such as a speaker or headphones, or a microphone. Values for this property
 			//	are defined in <CoreAudio/AudioHardwareBase.h>
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyTerminalType for the stream");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyTerminalType for the stream");
 			*((UInt32*)outData) = (inObjectID == kObjectID_Stream_Input) ? kAudioStreamTerminalTypeMicrophone : kAudioStreamTerminalTypeSpeaker;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2903,14 +2904,14 @@ static OSStatus	IclSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 			//	the stream. For exmaple, if a device has two output streams with two
 			//	channels each, then the starting channel number for the first stream is 1
 			//	and ths starting channel number fo the second stream is 3.
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyStartingChannel for the stream");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyStartingChannel for the stream");
 			*((UInt32*)outData) = 1;
 			*outDataSize = sizeof(UInt32);
 			break;
 
 		case kAudioStreamPropertyLatency:
 			//	Additional presentation latency: DMA buffer + DSP pipeline processing
-			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyLatency for the stream");
+			FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyLatency for the stream");
 			*((UInt32*)outData) = 512;
 			*outDataSize = sizeof(UInt32);
 			break;
@@ -2922,7 +2923,7 @@ static OSStatus	IclSOF_GetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 			//	this value.
 			//	Note that for devices that don't override the mix operation, the virtual
 			//	format has to be the same as the physical format.
-			FailWithAction(inDataSize < sizeof(AudioStreamBasicDescription), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyVirtualFormat for the stream");
+			FailWithAction(inDataSize < sizeof(AudioStreamBasicDescription), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetStreamPropertyData: not enough space for the return value of kAudioStreamPropertyVirtualFormat for the stream");
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			((AudioStreamBasicDescription*)outData)->mSampleRate = gDevice_SampleRate;
 			((AudioStreamBasicDescription*)outData)->mFormatID = kAudioFormatLinearPCM;
@@ -2993,7 +2994,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_SetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
+static OSStatus	IceLake_SetStreamPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData)
 	
@@ -3003,24 +3004,24 @@ static OSStatus	IclSOF_SetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 	UInt64 theNewSampleRate;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetStreamPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetStreamPropertyData: no address");
-	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetStreamPropertyData: no place to return the number of properties that changed");
-	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetStreamPropertyData: no place to return the properties that changed");
-	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetStreamPropertyData: not a stream object");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_SetStreamPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetStreamPropertyData: no address");
+	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetStreamPropertyData: no place to return the number of properties that changed");
+	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetStreamPropertyData: no place to return the properties that changed");
+	FailWithAction((inObjectID != kObjectID_Stream_Input) && (inObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_SetStreamPropertyData: not a stream object");
 	
 	//	initialize the returned number of changed properties
 	*outNumberPropertiesChanged = 0;
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetStreamPropertyData() method.
+	//	property in the IceLake_GetStreamPropertyData() method.
 	switch(inAddress->mSelector)
 	{
 		case kAudioStreamPropertyIsActive:
 			//	Changing the active state of a stream doesn't affect IO or change the structure
 			//	so we can just save the state and send the notification.
-			FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetStreamPropertyData: wrong size for the data for kAudioDevicePropertyNominalSampleRate");
+			FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_SetStreamPropertyData: wrong size for the data for kAudioDevicePropertyNominalSampleRate");
 			pthread_mutex_lock(&gPlugIn_StateMutex);
 			if(inObjectID == kObjectID_Stream_Input)
 			{
@@ -3053,15 +3054,15 @@ static OSStatus	IclSOF_SetStreamPropertyData(AudioServerPlugInDriverRef inDriver
 			//	RequestConfigChange/PerformConfigChange machinery. Note that because this
 			//	device only supports 2 channel 32 bit float data, the only thing that can
 			//	change is the sample rate.
-			FailWithAction(inDataSize != sizeof(AudioStreamBasicDescription), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetStreamPropertyData: wrong size for the data for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mFormatID != kAudioFormatLinearPCM, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IclSOF_SetStreamPropertyData: unsupported format ID for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mFormatFlags != (kAudioFormatFlagIsFloat | kAudioFormatFlagsNativeEndian | kAudioFormatFlagIsPacked), theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IclSOF_SetStreamPropertyData: unsupported format flags for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mBytesPerPacket != 8, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IclSOF_SetStreamPropertyData: unsupported bytes per packet for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mFramesPerPacket != 1, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IclSOF_SetStreamPropertyData: unsupported frames per packet for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mBytesPerFrame != 8, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IclSOF_SetStreamPropertyData: unsupported bytes per frame for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mChannelsPerFrame != 2, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IclSOF_SetStreamPropertyData: unsupported channels per frame for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mBitsPerChannel != 32, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IclSOF_SetStreamPropertyData: unsupported bits per channel for kAudioStreamPropertyPhysicalFormat");
-			FailWithAction(((const AudioStreamBasicDescription*)inData)->mSampleRate != 48000.0, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetStreamPropertyData: unsupported sample rate for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(inDataSize != sizeof(AudioStreamBasicDescription), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_SetStreamPropertyData: wrong size for the data for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mFormatID != kAudioFormatLinearPCM, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IceLake_SetStreamPropertyData: unsupported format ID for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mFormatFlags != (kAudioFormatFlagIsFloat | kAudioFormatFlagsNativeEndian | kAudioFormatFlagIsPacked), theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IceLake_SetStreamPropertyData: unsupported format flags for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mBytesPerPacket != 8, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IceLake_SetStreamPropertyData: unsupported bytes per packet for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mFramesPerPacket != 1, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IceLake_SetStreamPropertyData: unsupported frames per packet for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mBytesPerFrame != 8, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IceLake_SetStreamPropertyData: unsupported bytes per frame for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mChannelsPerFrame != 2, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IceLake_SetStreamPropertyData: unsupported channels per frame for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mBitsPerChannel != 32, theAnswer = kAudioDeviceUnsupportedFormatError, Done, "IceLake_SetStreamPropertyData: unsupported bits per channel for kAudioStreamPropertyPhysicalFormat");
+			FailWithAction(((const AudioStreamBasicDescription*)inData)->mSampleRate != 48000.0, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetStreamPropertyData: unsupported sample rate for kAudioStreamPropertyPhysicalFormat");
 			
 			//	If we made it this far, the requested format is something we support, so make sure the sample rate is actually different
 			pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -3087,7 +3088,7 @@ Done:
 
 #pragma mark Control Property Operations
 
-static Boolean	IclSOF_HasControlProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
+static Boolean	IceLake_HasControlProperty(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress)
 {
 	//	This method returns whether or not the given object has the given property.
 	
@@ -3097,12 +3098,12 @@ static Boolean	IclSOF_HasControlProperty(AudioServerPlugInDriverRef inDriver, Au
 	Boolean theAnswer = false;
 	
 	//	check the arguments
-	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IclSOF_HasControlProperty: bad driver reference");
-	FailIf(inAddress == NULL, Done, "IclSOF_HasControlProperty: no address");
+	FailIf(inDriver != gAudioServerPlugInDriverRef, Done, "IceLake_HasControlProperty: bad driver reference");
+	FailIf(inAddress == NULL, Done, "IceLake_HasControlProperty: no address");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetControlPropertyData() method.
+	//	property in the IceLake_GetControlPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_Volume_Input_Master:
@@ -3164,7 +3165,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_IsControlPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
+static OSStatus	IceLake_IsControlPropertySettable(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, Boolean* outIsSettable)
 {
 	//	This method returns whether or not the given property on the object can have its value
 	//	changed.
@@ -3175,13 +3176,13 @@ static OSStatus	IclSOF_IsControlPropertySettable(AudioServerPlugInDriverRef inDr
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_IsControlPropertySettable: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsControlPropertySettable: no address");
-	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_IsControlPropertySettable: no place to put the return value");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_IsControlPropertySettable: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_IsControlPropertySettable: no address");
+	FailWithAction(outIsSettable == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_IsControlPropertySettable: no place to put the return value");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetControlPropertyData() method.
+	//	property in the IceLake_GetControlPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_Volume_Input_Master:
@@ -3268,7 +3269,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_GetControlPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
+static OSStatus	IceLake_GetControlPropertyDataSize(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32* outDataSize)
 {
 	//	This method returns the byte size of the property's data.
 	
@@ -3278,13 +3279,13 @@ static OSStatus	IclSOF_GetControlPropertyDataSize(AudioServerPlugInDriverRef inD
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetControlPropertyDataSize: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetControlPropertyDataSize: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetControlPropertyDataSize: no place to put the return value");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetControlPropertyDataSize: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetControlPropertyDataSize: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetControlPropertyDataSize: no place to put the return value");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetControlPropertyData() method.
+	//	property in the IceLake_GetControlPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_Volume_Input_Master:
@@ -3434,7 +3435,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
+static OSStatus	IceLake_GetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, UInt32* outDataSize, void* outData)
 {
 	#pragma unused(inClientProcessID)
 	
@@ -3444,10 +3445,10 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 	UInt32 theItemIndex;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetControlPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetControlPropertyData: no address");
-	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetControlPropertyData: no place to put the return value size");
-	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetControlPropertyData: no place to put the return value");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetControlPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetControlPropertyData: no address");
+	FailWithAction(outDataSize == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetControlPropertyData: no place to put the return value size");
+	FailWithAction(outData == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetControlPropertyData: no place to put the return value");
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required.
@@ -3462,21 +3463,21 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 			{
 				case kAudioObjectPropertyBaseClass:
 					//	The base class for kAudioVolumeControlClassID is kAudioLevelControlClassID
-					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the volume control");
+					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the volume control");
 					*((AudioClassID*)outData) = kAudioLevelControlClassID;
 					*outDataSize = sizeof(AudioClassID);
 					break;
 					
 				case kAudioObjectPropertyClass:
 					//	Volume controls are of the class, kAudioVolumeControlClassID
-					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the volume control");
+					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the volume control");
 					*((AudioClassID*)outData) = kAudioVolumeControlClassID;
 					*outDataSize = sizeof(AudioClassID);
 					break;
 					
 				case kAudioObjectPropertyOwner:
 					//	The control's owner is the device object
-					FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the volume control");
+					FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the volume control");
 					*((AudioObjectID*)outData) = kObjectID_Device;
 					*outDataSize = sizeof(AudioObjectID);
 					break;
@@ -3488,14 +3489,14 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioControlPropertyScope:
 					//	This property returns the scope that the control is attached to.
-					FailWithAction(inDataSize < sizeof(AudioObjectPropertyScope), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyScope for the volume control");
+					FailWithAction(inDataSize < sizeof(AudioObjectPropertyScope), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyScope for the volume control");
 					*((AudioObjectPropertyScope*)outData) = (inObjectID == kObjectID_Volume_Input_Master) ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput;
 					*outDataSize = sizeof(AudioObjectPropertyScope);
 					break;
 
 				case kAudioControlPropertyElement:
 					//	This property returns the element that the control is attached to.
-					FailWithAction(inDataSize < sizeof(AudioObjectPropertyElement), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyElement for the volume control");
+					FailWithAction(inDataSize < sizeof(AudioObjectPropertyElement), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyElement for the volume control");
 					*((AudioObjectPropertyElement*)outData) = kAudioObjectPropertyElementMain;
 					*outDataSize = sizeof(AudioObjectPropertyElement);
 					break;
@@ -3503,7 +3504,7 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 				case kAudioLevelControlPropertyScalarValue:
 					//	This returns the value of the control in the normalized range of 0 to 1.
 					//	Note that we need to take the state lock to examine the value.
-					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyScalarValue for the volume control");
+					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyScalarValue for the volume control");
 					pthread_mutex_lock(&gPlugIn_StateMutex);
 					*((Float32*)outData) = (inObjectID == kObjectID_Volume_Input_Master) ? gVolume_Input_Master_Value : gVolume_Output_Master_Value;
 					pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -3513,7 +3514,7 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 				case kAudioLevelControlPropertyDecibelValue:
 					//	This returns the dB value of the control.
 					//	Note that we need to take the state lock to examine the value.
-					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelValue for the volume control");
+					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelValue for the volume control");
 					pthread_mutex_lock(&gPlugIn_StateMutex);
 					*((Float32*)outData) = (inObjectID == kObjectID_Volume_Input_Master) ? gVolume_Input_Master_Value : gVolume_Output_Master_Value;
 					pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -3529,7 +3530,7 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioLevelControlPropertyDecibelRange:
 					//	This returns the dB range of the control.
-					FailWithAction(inDataSize < sizeof(AudioValueRange), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelRange for the volume control");
+					FailWithAction(inDataSize < sizeof(AudioValueRange), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelRange for the volume control");
 					((AudioValueRange*)outData)->mMinimum = kVolume_MinDB;
 					((AudioValueRange*)outData)->mMaximum = kVolume_MaxDB;
 					*outDataSize = sizeof(AudioValueRange);
@@ -3537,7 +3538,7 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioLevelControlPropertyConvertScalarToDecibels:
 					//	This takes the scalar value in outData and converts it to dB.
-					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelValue for the volume control");
+					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelValue for the volume control");
 					
 					//	clamp the value to be between 0 and 1
 					if(*((Float32*)outData) < 0.0)
@@ -3560,7 +3561,7 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioLevelControlPropertyConvertDecibelsToScalar:
 					//	This takes the dB value in outData and converts it to scalar.
-					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelValue for the volume control");
+					FailWithAction(inDataSize < sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioLevelControlPropertyDecibelValue for the volume control");
 					
 					//	clamp the value to be between kVolume_MinDB and kVolume_MaxDB
 					if(*((Float32*)outData) < kVolume_MinDB)
@@ -3594,21 +3595,21 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 			{
 				case kAudioObjectPropertyBaseClass:
 					//	The base class for kAudioMuteControlClassID is kAudioBooleanControlClassID
-					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the mute control");
+					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the mute control");
 					*((AudioClassID*)outData) = kAudioBooleanControlClassID;
 					*outDataSize = sizeof(AudioClassID);
 					break;
 					
 				case kAudioObjectPropertyClass:
 					//	Mute controls are of the class, kAudioMuteControlClassID
-					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the mute control");
+					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the mute control");
 					*((AudioClassID*)outData) = kAudioMuteControlClassID;
 					*outDataSize = sizeof(AudioClassID);
 					break;
 					
 				case kAudioObjectPropertyOwner:
 					//	The control's owner is the device object
-					FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the mute control");
+					FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the mute control");
 					*((AudioObjectID*)outData) = kObjectID_Device;
 					*outDataSize = sizeof(AudioObjectID);
 					break;
@@ -3620,14 +3621,14 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioControlPropertyScope:
 					//	This property returns the scope that the control is attached to.
-					FailWithAction(inDataSize < sizeof(AudioObjectPropertyScope), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyScope for the mute control");
+					FailWithAction(inDataSize < sizeof(AudioObjectPropertyScope), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyScope for the mute control");
 					*((AudioObjectPropertyScope*)outData) = (inObjectID == kObjectID_Mute_Input_Master) ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput;
 					*outDataSize = sizeof(AudioObjectPropertyScope);
 					break;
 
 				case kAudioControlPropertyElement:
 					//	This property returns the element that the control is attached to.
-					FailWithAction(inDataSize < sizeof(AudioObjectPropertyElement), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyElement for the mute control");
+					FailWithAction(inDataSize < sizeof(AudioObjectPropertyElement), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyElement for the mute control");
 					*((AudioObjectPropertyElement*)outData) = kAudioObjectPropertyElementMain;
 					*outDataSize = sizeof(AudioObjectPropertyElement);
 					break;
@@ -3636,7 +3637,7 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 					//	This returns the value of the mute control where 0 means that mute is off
 					//	and audio can be heard and 1 means that mute is on and audio cannot be heard.
 					//	Note that we need to take the state lock to examine this value.
-					FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioBooleanControlPropertyValue for the mute control");
+					FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioBooleanControlPropertyValue for the mute control");
 					pthread_mutex_lock(&gPlugIn_StateMutex);
 					*((UInt32*)outData) = (inObjectID == kObjectID_Mute_Input_Master) ? (gMute_Input_Master_Value ? 1 : 0) : (gMute_Output_Master_Value ? 1 : 0);
 					pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -3655,21 +3656,21 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 			{
 				case kAudioObjectPropertyBaseClass:
 					//	The base class for kAudioDataSourceControlClassID is kAudioSelectorControlClassID
-					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the data source control");
+					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyBaseClass for the data source control");
 					*((AudioClassID*)outData) = kAudioSelectorControlClassID;
 					*outDataSize = sizeof(AudioClassID);
 					break;
 					
 				case kAudioObjectPropertyClass:
 					//	Data Source controls are of the class, kAudioDataSourceControlClassID
-					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the data source control");
+					FailWithAction(inDataSize < sizeof(AudioClassID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyClass for the data source control");
 					*((AudioClassID*)outData) = kAudioDataSourceControlClassID;
 					*outDataSize = sizeof(AudioClassID);
 					break;
 					
 				case kAudioObjectPropertyOwner:
 					//	The control's owner is the device object
-					FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the data source control");
+					FailWithAction(inDataSize < sizeof(AudioObjectID), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioObjectPropertyOwner for the data source control");
 					*((AudioObjectID*)outData) = kObjectID_Device;
 					*outDataSize = sizeof(AudioObjectID);
 					break;
@@ -3681,14 +3682,14 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioControlPropertyScope:
 					//	This property returns the scope that the control is attached to.
-					FailWithAction(inDataSize < sizeof(AudioObjectPropertyScope), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyScope for the data source control");
+					FailWithAction(inDataSize < sizeof(AudioObjectPropertyScope), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyScope for the data source control");
 					*((AudioObjectPropertyScope*)outData) = (inObjectID == kObjectID_DataSource_Input_Master) ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput;
 					*outDataSize = sizeof(AudioObjectPropertyScope);
 					break;
 
 				case kAudioControlPropertyElement:
 					//	This property returns the element that the control is attached to.
-					FailWithAction(inDataSize < sizeof(AudioObjectPropertyElement), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyElement for the data source control");
+					FailWithAction(inDataSize < sizeof(AudioObjectPropertyElement), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioControlPropertyElement for the data source control");
 					*((AudioObjectPropertyElement*)outData) = kAudioObjectPropertyElementMain;
 					*outDataSize = sizeof(AudioObjectPropertyElement);
 					break;
@@ -3696,7 +3697,7 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 				case kAudioSelectorControlPropertyCurrentItem:
 					//	This returns the value of the data source selector.
 					//	Note that we need to take the state lock to examine this value.
-					FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioSelectorControlPropertyCurrentItem for the data source control");
+					FailWithAction(inDataSize < sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioSelectorControlPropertyCurrentItem for the data source control");
 					pthread_mutex_lock(&gPlugIn_StateMutex);
 					*((UInt32*)outData) = (inObjectID == kObjectID_DataSource_Input_Master) ? gDataSource_Input_Master_Value : gDataSource_Output_Master_Value;
 					pthread_mutex_unlock(&gPlugIn_StateMutex);
@@ -3719,7 +3720,7 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 					}
 					else
 					{
-						static const UInt32 kOutputItems[2] = { kIclSOF_DataSource_Speaker, kIclSOF_DataSource_Headphones };
+						static const UInt32 kOutputItems[2] = { kIceLake_DataSource_Speaker, kIceLake_DataSource_Headphones };
 						if(theNumberItemsToFetch > kDataSource_Output_NumberItems)
 						{
 							theNumberItemsToFetch = kDataSource_Output_NumberItems;
@@ -3734,21 +3735,21 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioSelectorControlPropertyItemName:
 					//	This returns the user-readable name for the selector item in the qualifier
-					FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioSelectorControlPropertyItemName for the data source control");
-					FailWithAction(inQualifierDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: wrong size for the qualifier of kAudioSelectorControlPropertyItemName for the data source control");
+					FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: not enough space for the return value of kAudioSelectorControlPropertyItemName for the data source control");
+					FailWithAction(inQualifierDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_GetControlPropertyData: wrong size for the qualifier of kAudioSelectorControlPropertyItemName for the data source control");
 					if(inObjectID == kObjectID_DataSource_Input_Master)
 					{
-						FailWithAction(*((const UInt32*)inQualifierData) >= kDataSource_Input_NumberItems, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetControlPropertyData: invalid input data source item");
+						FailWithAction(*((const UInt32*)inQualifierData) >= kDataSource_Input_NumberItems, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_GetControlPropertyData: invalid input data source item");
 						*((CFStringRef*)outData) = CFStringCreateCopy(NULL, CFSTR("Internal Microphone"));
 					}
 					else
 					{
 						UInt32 itemID = *((const UInt32*)inQualifierData);
-						if(itemID == kIclSOF_DataSource_Speaker)
+						if(itemID == kIceLake_DataSource_Speaker)
 						{
 							*((CFStringRef*)outData) = CFStringCreateCopy(NULL, CFSTR("Internal Speakers"));
 						}
-						else if(itemID == kIclSOF_DataSource_Headphones)
+						else if(itemID == kIceLake_DataSource_Headphones)
 						{
 							*((CFStringRef*)outData) = CFStringCreateCopy(NULL, CFSTR("Headphones"));
 						}
@@ -3776,7 +3777,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
+static OSStatus	IceLake_SetControlPropertyData(AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID, pid_t inClientProcessID, const AudioObjectPropertyAddress* inAddress, UInt32 inQualifierDataSize, const void* inQualifierData, UInt32 inDataSize, const void* inData, UInt32* outNumberPropertiesChanged, AudioObjectPropertyAddress outChangedAddresses[2])
 {
 	#pragma unused(inClientProcessID, inQualifierDataSize, inQualifierData)
 	
@@ -3785,17 +3786,17 @@ static OSStatus	IclSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDrive
 	Float32 theNewVolume;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_SetControlPropertyData: bad driver reference");
-	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetControlPropertyData: no address");
-	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetControlPropertyData: no place to return the number of properties that changed");
-	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetControlPropertyData: no place to return the properties that changed");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_SetControlPropertyData: bad driver reference");
+	FailWithAction(inAddress == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetControlPropertyData: no address");
+	FailWithAction(outNumberPropertiesChanged == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetControlPropertyData: no place to return the number of properties that changed");
+	FailWithAction(outChangedAddresses == NULL, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetControlPropertyData: no place to return the properties that changed");
 	
 	//	initialize the returned number of changed properties
 	*outNumberPropertiesChanged = 0;
 	
 	//	Note that for each object, this driver implements all the required properties plus a few
 	//	extras that are useful but not required. There is more detailed commentary about each
-	//	property in the IclSOF_GetControlPropertyData() method.
+	//	property in the IceLake_GetControlPropertyData() method.
 	switch(inObjectID)
 	{
 		case kObjectID_Volume_Input_Master:
@@ -3805,7 +3806,7 @@ static OSStatus	IclSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDrive
 				case kAudioLevelControlPropertyScalarValue:
 					//	For the scalar volume, we clamp the new value to [0, 1]. Note that if this
 					//	value changes, it implies that the dB value changed too.
-					FailWithAction(inDataSize != sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetControlPropertyData: wrong size for the data for kAudioLevelControlPropertyScalarValue");
+					FailWithAction(inDataSize != sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_SetControlPropertyData: wrong size for the data for kAudioLevelControlPropertyScalarValue");
 					theNewVolume = *((const Float32*)inData);
 					if(theNewVolume < 0.0)
 					{
@@ -3851,7 +3852,7 @@ static OSStatus	IclSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDrive
 					//	For the dB value, we first convert it to a scalar value since that is how
 					//	the value is tracked. Note that if this value changes, it implies that the
 					//	scalar value changes as well.
-					FailWithAction(inDataSize != sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetControlPropertyData: wrong size for the data for kAudioLevelControlPropertyScalarValue");
+					FailWithAction(inDataSize != sizeof(Float32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_SetControlPropertyData: wrong size for the data for kAudioLevelControlPropertyScalarValue");
 					theNewVolume = *((const Float32*)inData);
 					if(theNewVolume < kVolume_MinDB)
 					{
@@ -3909,7 +3910,7 @@ static OSStatus	IclSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDrive
 			switch(inAddress->mSelector)
 			{
 				case kAudioBooleanControlPropertyValue:
-					FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetControlPropertyData: wrong size for the data for kAudioBooleanControlPropertyValue");
+					FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_SetControlPropertyData: wrong size for the data for kAudioBooleanControlPropertyValue");
 					pthread_mutex_lock(&gPlugIn_StateMutex);
 					if(inObjectID == kObjectID_Mute_Input_Master)
 					{
@@ -3947,10 +3948,10 @@ static OSStatus	IclSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDrive
 			switch(inAddress->mSelector)
 			{
 				case kAudioSelectorControlPropertyCurrentItem:
-					FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetControlPropertyData: wrong size for the data for kAudioSelectorControlPropertyCurrentItem");
+					FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IceLake_SetControlPropertyData: wrong size for the data for kAudioSelectorControlPropertyCurrentItem");
 					if(inObjectID == kObjectID_DataSource_Input_Master)
 					{
-						FailWithAction(*((const UInt32*)inData) >= kDataSource_Input_NumberItems, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetControlPropertyData: requested item not in available items list for kAudioSelectorControlPropertyCurrentItem");
+						FailWithAction(*((const UInt32*)inData) >= kDataSource_Input_NumberItems, theAnswer = kAudioHardwareIllegalOperationError, Done, "IceLake_SetControlPropertyData: requested item not in available items list for kAudioSelectorControlPropertyCurrentItem");
 						pthread_mutex_lock(&gPlugIn_StateMutex);
 						if(gDataSource_Input_Master_Value != *((const UInt32*)inData))
 						{
@@ -3965,9 +3966,9 @@ static OSStatus	IclSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDrive
 					else
 					{
 						UInt32 requestedItem = *((const UInt32*)inData);
-						FailWithAction(requestedItem != kIclSOF_DataSource_Speaker && requestedItem != kIclSOF_DataSource_Headphones,
+						FailWithAction(requestedItem != kIceLake_DataSource_Speaker && requestedItem != kIceLake_DataSource_Headphones,
 							theAnswer = kAudioHardwareIllegalOperationError, Done,
-							"IclSOF_SetControlPropertyData: requested output item not in available items list");
+							"IceLake_SetControlPropertyData: requested output item not in available items list");
 						pthread_mutex_lock(&gPlugIn_StateMutex);
 						if(gDataSource_Output_Master_Value != requestedItem)
 						{
@@ -3980,8 +3981,8 @@ static OSStatus	IclSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDrive
 						pthread_mutex_unlock(&gPlugIn_StateMutex);
 						if(gKextConnection != 0)
 						{
-							uint64_t route = (requestedItem == kIclSOF_DataSource_Headphones) ? 1ULL : 0ULL;
-							IOConnectCallScalarMethod(gKextConnection, kIclSOF_SetOutputRoute, &route, 1, NULL, NULL);
+							uint64_t route = (requestedItem == kIceLake_DataSource_Headphones) ? 1ULL : 0ULL;
+							IOConnectCallScalarMethod(gKextConnection, kIceLake_SetOutputRoute, &route, 1, NULL, NULL);
 						}
 					}
 					break;
@@ -4003,7 +4004,7 @@ Done:
 
 #pragma mark IO Operations
 
-static OSStatus	IclSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID)
+static OSStatus	IceLake_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID)
 {
 	//	This call tells the device that IO is starting for the given client. When this routine
 	//	returns, the device's clock is running and it is ready to have data read/written. It is
@@ -4017,8 +4018,8 @@ static OSStatus	IclSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectI
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_StartIO: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_StartIO: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_StartIO: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_StartIO: bad device ID");
 
 	//	we need to hold the state lock
 	pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -4035,7 +4036,7 @@ static OSStatus	IclSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectI
 		if(gKextConnection == 0)
 		{
 			io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault,
-				IOServiceMatching("IclSOFAudioDevice"));
+				IOServiceMatching("IceLakeAudioDevice"));
 			if(service != 0)
 			{
 				IOServiceOpen(service, mach_task_self(), 0, &gKextConnection);
@@ -4062,7 +4063,7 @@ static OSStatus	IclSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectI
 			{
 				mach_vm_address_t caddr = 0;
 				mach_vm_size_t csize = 0;
-				kern_return_t ckr = IOConnectMapMemory64(gKextConnection, kIclSOF_MemCapture,
+				kern_return_t ckr = IOConnectMapMemory64(gKextConnection, kIceLake_MemCapture,
 					mach_task_self(), &caddr, &csize, kIOMapAnywhere);
 				if(ckr == KERN_SUCCESS && caddr != 0)
 				{
@@ -4077,7 +4078,7 @@ static OSStatus	IclSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectI
 			{
 				mach_vm_address_t faddr = 0;
 				mach_vm_size_t fsize = 0;
-				kern_return_t fkr = IOConnectMapMemory64(gKextConnection, kIclSOF_MemFlags,
+				kern_return_t fkr = IOConnectMapMemory64(gKextConnection, kIceLake_MemFlags,
 					mach_task_self(), &faddr, &fsize, kIOMapAnywhere);
 				if(fkr == KERN_SUCCESS && faddr != 0)
 				{
@@ -4089,10 +4090,10 @@ static OSStatus	IclSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectI
 			//	a playback failure must be reported to the HAL: otherwise the
 			//	device looks like it is running while the DSP pipeline was
 			//	never brought up and the host clock advances silently.
-			kern_return_t pkr = IOConnectCallScalarMethod(gKextConnection, kIclSOF_StartPlayback, NULL, 0, NULL, NULL);
+			kern_return_t pkr = IOConnectCallScalarMethod(gKextConnection, kIceLake_StartPlayback, NULL, 0, NULL, NULL);
 			if(pkr != KERN_SUCCESS)
 			{
-				LogError("IclSOF_StartIO: StartPlayback failed (0x%x)", pkr);
+				LogError("IceLake_StartIO: StartPlayback failed (0x%x)", pkr);
 				theAnswer = kAudioHardwareUnspecifiedError;
 			}
 			else
@@ -4100,11 +4101,11 @@ static OSStatus	IclSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectI
 				//	Capture (SSP0.IN, pipeline 2). A failure leaves output
 				//	working and the input stream delivers silence.
 				gCapOffsetValid = 0;
-				kern_return_t ckr2 = IOConnectCallScalarMethod(gKextConnection, kIclSOF_StartCapture, NULL, 0, NULL, NULL);
+				kern_return_t ckr2 = IOConnectCallScalarMethod(gKextConnection, kIceLake_StartCapture, NULL, 0, NULL, NULL);
 				gCaptureRunning = (ckr2 == KERN_SUCCESS);
 				if(!gCaptureRunning)
 				{
-					LogError("IclSOF_StartIO: StartCapture failed (0x%x); input will be silent", ckr2);
+					LogError("IceLake_StartIO: StartCapture failed (0x%x); input will be silent", ckr2);
 				}
 			}
 		}
@@ -4132,7 +4133,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID)
+static OSStatus	IceLake_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID)
 {
 	//	This call tells the device that the client has stopped IO. The driver can stop the hardware
 	//	once all clients have stopped.
@@ -4143,8 +4144,8 @@ static OSStatus	IclSOF_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_StopIO: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_StopIO: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_StopIO: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_StopIO: bad device ID");
 
 	//	we need to hold the state lock
 	pthread_mutex_lock(&gPlugIn_StateMutex);
@@ -4160,8 +4161,8 @@ static OSStatus	IclSOF_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID
 		//	Stop hardware playback + capture, unmap buffers
 		if(gKextConnection != 0)
 		{
-			IOConnectCallScalarMethod(gKextConnection, kIclSOF_StopPlayback, NULL, 0, NULL, NULL);
-			IOConnectCallScalarMethod(gKextConnection, kIclSOF_StopCapture, NULL, 0, NULL, NULL);
+			IOConnectCallScalarMethod(gKextConnection, kIceLake_StopPlayback, NULL, 0, NULL, NULL);
+			IOConnectCallScalarMethod(gKextConnection, kIceLake_StopCapture, NULL, 0, NULL, NULL);
 			gCaptureRunning = 0;
 			gCapOffsetValid = 0;
 			if(gSharedBuffer) {
@@ -4169,11 +4170,11 @@ static OSStatus	IclSOF_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID
 				gSharedBuffer = NULL; gSharedBufferSize = 0;
 			}
 			if(gCaptureBuffer) {
-				IOConnectUnmapMemory64(gKextConnection, kIclSOF_MemCapture, mach_task_self(), (mach_vm_address_t)gCaptureBuffer);
+				IOConnectUnmapMemory64(gKextConnection, kIceLake_MemCapture, mach_task_self(), (mach_vm_address_t)gCaptureBuffer);
 				gCaptureBuffer = NULL; gCaptureBufferSize = 0;
 			}
 			if(gFlagsBuffer) {
-				IOConnectUnmapMemory64(gKextConnection, kIclSOF_MemFlags, mach_task_self(), (mach_vm_address_t)gFlagsBuffer);
+				IOConnectUnmapMemory64(gKextConnection, kIceLake_MemFlags, mach_task_self(), (mach_vm_address_t)gFlagsBuffer);
 				gFlagsBuffer = NULL; gFlagsBufferSize = 0;
 			}
 		}
@@ -4192,7 +4193,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_GetZeroTimeStamp(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, Float64* outSampleTime, UInt64* outHostTime, UInt64* outSeed)
+static OSStatus	IceLake_GetZeroTimeStamp(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, Float64* outSampleTime, UInt64* outHostTime, UInt64* outSeed)
 {
 	//	This method returns the current zero time stamp for the device. The HAL models the timing of
 	//	a device as a series of time stamps that relate the sample time to a host time. The zero
@@ -4213,8 +4214,8 @@ static OSStatus	IclSOF_GetZeroTimeStamp(AudioServerPlugInDriverRef inDriver, Aud
 	UInt64 theNextHostTime;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetZeroTimeStamp: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_GetZeroTimeStamp: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetZeroTimeStamp: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_GetZeroTimeStamp: bad device ID");
 
 	//	we need to hold the locks
 	pthread_mutex_lock(&gDevice_IOMutex);
@@ -4245,7 +4246,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_WillDoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, Boolean* outWillDo, Boolean* outWillDoInPlace)
+static OSStatus	IceLake_WillDoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, Boolean* outWillDo, Boolean* outWillDoInPlace)
 {
 	//	This method returns whether or not the device will do a given IO operation. For this device,
 	//	we only support reading input data and writing output data.
@@ -4256,8 +4257,8 @@ static OSStatus	IclSOF_WillDoIOOperation(AudioServerPlugInDriverRef inDriver, Au
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_WillDoIOOperation: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_WillDoIOOperation: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_WillDoIOOperation: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_WillDoIOOperation: bad device ID");
 
 	//	figure out if we support the operation
 	bool willDo = false;
@@ -4290,7 +4291,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_BeginIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo)
+static OSStatus	IceLake_BeginIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo)
 {
 	//	This is called at the beginning of an IO operation. This device doesn't do anything, so just
 	//	check the arguments and return.
@@ -4301,14 +4302,14 @@ static OSStatus	IclSOF_BeginIOOperation(AudioServerPlugInDriverRef inDriver, Aud
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_BeginIOOperation: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_BeginIOOperation: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_BeginIOOperation: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_BeginIOOperation: bad device ID");
 
 Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, AudioObjectID inStreamObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo, void* ioMainBuffer, void* ioSecondaryBuffer)
+static OSStatus	IceLake_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, AudioObjectID inStreamObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo, void* ioMainBuffer, void* ioSecondaryBuffer)
 {
 	//	This is called to actuall perform a given operation. For this device, all we need to do is
 	//	clear the buffer for the ReadInput operation.
@@ -4319,9 +4320,9 @@ static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_DoIOOperation: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_DoIOOperation: bad device ID");
-	FailWithAction((inStreamObjectID != kObjectID_Stream_Input) && (inStreamObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_DoIOOperation: bad stream ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_DoIOOperation: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_DoIOOperation: bad device ID");
+	FailWithAction((inStreamObjectID != kObjectID_Stream_Input) && (inStreamObjectID != kObjectID_Stream_Output), theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_DoIOOperation: bad stream ID");
 
 	//	Handle IO operations
 	if(inOperationID == kAudioServerPlugInIOOperationReadInput)
@@ -4329,7 +4330,7 @@ static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 		//	Read from the capture ring: stereo S32_LE -> stereo Float32.
 		Float32 *dst = (Float32 *)ioMainBuffer;
 		if(gCaptureBuffer != NULL && gKextConnection != 0 && gCaptureRunning &&
-		   gCaptureBufferSize >= (mach_vm_size_t)kIclSOF_BufferFrames * kIclSOF_CapChannels * sizeof(int32_t))
+		   gCaptureBufferSize >= (mach_vm_size_t)kIceLake_BufferFrames * kIceLake_CapChannels * sizeof(int32_t))
 		{
 			SInt64 sampleTime = (SInt64)inIOCycleInfo->mInputTime.mSampleTime;
 
@@ -4340,9 +4341,9 @@ static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 			{
 				uint64_t capPos = 0;
 				uint32_t outCnt = 1;
-				if(IOConnectCallScalarMethod(gKextConnection, kIclSOF_GetCapPosition, NULL, 0, &capPos, &outCnt) == KERN_SUCCESS)
+				if(IOConnectCallScalarMethod(gKextConnection, kIceLake_GetCapPosition, NULL, 0, &capPos, &outCnt) == KERN_SUCCESS)
 				{
-					SInt64 readStart = (SInt64)capPos - (SInt64)inIOBufferFrameSize - kIclSOF_CapSafetyFrames;
+					SInt64 readStart = (SInt64)capPos - (SInt64)inIOBufferFrameSize - kIceLake_CapSafetyFrames;
 					gCapOffsetFrames = readStart - sampleTime;
 					gCapOffsetValid = 1;
 				}
@@ -4352,17 +4353,17 @@ static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 			Float32 gain = gMute_Input_Master_Value ? 0.0f : gVolume_Input_Master_Value;
 			const Float32 scale = 1.0f / 2147483648.0f;
 			SInt64 start = sampleTime + gCapOffsetFrames;
-			SInt64 ringFrames = (SInt64)kIclSOF_BufferFrames;
+			SInt64 ringFrames = (SInt64)kIceLake_BufferFrames;
 
 			for(UInt32 f = 0; f < inIOBufferFrameSize; f++)
 			{
 				SInt64 pos = (start + (SInt64)f) % ringFrames;
 				if(pos < 0) pos += ringFrames;
-				Float32 L = (Float32)src[pos * kIclSOF_CapChannels + 0] * scale;
-				Float32 R = (Float32)src[pos * kIclSOF_CapChannels + 1] * scale;
-#if kIclSOF_CapChannelMap == 1
+				Float32 L = (Float32)src[pos * kIceLake_CapChannels + 0] * scale;
+				Float32 R = (Float32)src[pos * kIceLake_CapChannels + 1] * scale;
+#if kIceLake_CapChannelMap == 1
 				R = L;
-#elif kIclSOF_CapChannelMap == 2
+#elif kIceLake_CapChannelMap == 2
 				L = R;
 #endif
 				L *= gain; R *= gain;
@@ -4384,7 +4385,7 @@ static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 		//	the DSP/DMA untouched avoids a StopIO/StartIO storm. The
 		//	codec DAC mute (0x14) is only used for start/stop anti-pop.
 		if(gFlagsBuffer != NULL &&
-		   gFlagsBuffer[kIclSOF_FlagOff_ClamshellMuted] != 0 &&
+		   gFlagsBuffer[kIceLake_FlagOff_ClamshellMuted] != 0 &&
 		   ioMainBuffer != NULL)
 		{
 			memset(ioMainBuffer, 0,
@@ -4395,8 +4396,8 @@ static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 		{
 			//	Calculate position in ring buffer
 			UInt64 sampleTime = (UInt64)inIOCycleInfo->mOutputTime.mSampleTime;
-			UInt32 frameOffset = (UInt32)(sampleTime % kIclSOF_BufferFrames);
-			UInt32 framesAvail = kIclSOF_BufferFrames - frameOffset;
+			UInt32 frameOffset = (UInt32)(sampleTime % kIceLake_BufferFrames);
+			UInt32 framesAvail = kIceLake_BufferFrames - frameOffset;
 			UInt32 firstPart = (inIOBufferFrameSize <= framesAvail) ? inIOBufferFrameSize : framesAvail;
 			UInt32 secondPart = inIOBufferFrameSize - firstPart;
 
@@ -4408,7 +4409,7 @@ static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 			//	First part (from frameOffset to end or buffer boundary)
 			for(UInt32 i = 0; i < firstPart * 2; i++)
 			{
-				Float32 v = IclSOF_SoftLimit(src[i] * gain);
+				Float32 v = IceLake_SoftLimit(src[i] * gain);
 				dst[frameOffset * 2 + i] = (int16_t)(v * 32767.0f);
 			}
 
@@ -4418,22 +4419,22 @@ static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 				src += firstPart * 2;
 				for(UInt32 i = 0; i < secondPart * 2; i++)
 				{
-					Float32 v = IclSOF_SoftLimit(src[i] * gain);
+					Float32 v = IceLake_SoftLimit(src[i] * gain);
 					dst[i] = (int16_t)(v * 32767.0f);
 				}
 			}
 
 			//	Update SPIB to tell DMA how far we've written
-			UInt32 writeEnd = ((frameOffset + inIOBufferFrameSize) % kIclSOF_BufferFrames) * kIclSOF_BytesPerFrame;
+			UInt32 writeEnd = ((frameOffset + inIOBufferFrameSize) % kIceLake_BufferFrames) * kIceLake_BytesPerFrame;
 			uint64_t spibVal = writeEnd;
-			kern_return_t spkr = IOConnectCallScalarMethod(gKextConnection, kIclSOF_UpdateSPIB, &spibVal, 1, NULL, NULL);
+			kern_return_t spkr = IOConnectCallScalarMethod(gKextConnection, kIceLake_UpdateSPIB, &spibVal, 1, NULL, NULL);
 			if(spkr != KERN_SUCCESS)
 			{
 				//	Log the transition once instead of every IO cycle.
 				if(!gSPIBUpdateFailed)
 				{
 					gSPIBUpdateFailed = 1;
-					LogError("IclSOF_WriteMix: UpdateSPIB failed (0x%x)", spkr);
+					LogError("IceLake_WriteMix: UpdateSPIB failed (0x%x)", spkr);
 				}
 			}
 			else
@@ -4447,7 +4448,7 @@ Done:
 	return theAnswer;
 }
 
-static OSStatus	IclSOF_EndIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo)
+static OSStatus	IceLake_EndIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjectID inDeviceObjectID, UInt32 inClientID, UInt32 inOperationID, UInt32 inIOBufferFrameSize, const AudioServerPlugInIOCycleInfo* inIOCycleInfo)
 {
 	//	This is called at the end of an IO operation. This device doesn't do anything, so just check
 	//	the arguments and return.
@@ -4458,8 +4459,8 @@ static OSStatus	IclSOF_EndIOOperation(AudioServerPlugInDriverRef inDriver, Audio
 	OSStatus theAnswer = 0;
 	
 	//	check the arguments
-	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_EndIOOperation: bad driver reference");
-	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IclSOF_EndIOOperation: bad device ID");
+	FailWithAction(inDriver != gAudioServerPlugInDriverRef, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_EndIOOperation: bad driver reference");
+	FailWithAction(inDeviceObjectID != kObjectID_Device, theAnswer = kAudioHardwareBadObjectError, Done, "IceLake_EndIOOperation: bad device ID");
 
 Done:
 	return theAnswer;

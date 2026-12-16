@@ -1,5 +1,5 @@
-#ifndef IclSOFAudioIPC_hpp
-#define IclSOFAudioIPC_hpp
+#ifndef IceLakeAudioIPC_hpp
+#define IceLakeAudioIPC_hpp
 
 #include <IOKit/IOTypes.h>
 
@@ -277,4 +277,4 @@ static_assert(sizeof(sof_ipc_stream_params) == 84, "IPC stream_params must be 84
 static_assert(sizeof(sof_ipc_pcm_params) == 108, "IPC pcm_params must be 108 bytes");
 static_assert(sizeof(sof_ipc_stream) == 12, "IPC stream must be 12 bytes");
 
-#endif /* IclSOFAudioIPC_hpp */
+#endif /* IceLakeAudioIPC_hpp */

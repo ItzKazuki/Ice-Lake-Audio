@@ -5,7 +5,7 @@ hardware evidence comes from an Infinix INBOOK X2; see
 [the Infinix handoff](PORTING-INFINIX-INBOOK-X2.md) and the
 [Linux diagnostic report](reports/cmlsofaudio-linux-report-20261213-171008.txt).
 
-> **Status (`v0.1.0b6`): playback (Internal Speakers + 3.5mm Jack), internal-mic
+> **Status (`v0.1.0b7`): playback (Internal Speakers + 3.5mm Jack), internal-mic
 > capture and sleep/wake verified on hardware (2026-12-16, macOS 15 Sequoia).**
 > HDMI audio and headset (TRRS) mic switching are not implemented.
 
@@ -17,14 +17,14 @@ removed; its code and `sof-cml.ri` remain recoverable from git history.
 Build:
 
 ```sh
-make -C kext        # -> kext/IclSOFAudio.kext
-make -C plugin      # -> plugin/IclSOFAudioPlugin.driver
+make -C kext        # -> kext/IceLakeAudio.kext
+make -C plugin      # -> plugin/IceLakeAudioPlugin.driver
 ```
 
 Working on hardware:
 
-- `IclSOFAudio.kext`, PCI match `8086:34c8`, classes `IclSOFAudioDevice` /
-  `IclSOFAudioUserClient`; `sof-icl.ri` embedded and booted to `FW_READY`
+- `IceLakeAudio.kext`, PCI match `8086:34c8`, classes `IceLakeAudioDevice` /
+  `IceLakeAudioUserClient`; `sof-icl.ri` embedded and booted to `FW_READY`
   (ABI 3.22.1).
 - LPSS I2C2 controller `8086:34ea` (`00:15.2`) and the ES8326/ES8336 codec at
   `0x19`, initialised in `initES8336()` with values from the Linux regmap
@@ -119,8 +119,8 @@ Also collect:
 
 Done. References:
 
-- `kext/IclSOFAudio/Info.plist` → `IOPCIMatch` = `0x34c88086`
-- `IclSOFAudioDevice::probe()` → device ID `SOFAUDIO_PCI_DEVICE_ID` (`0x34c8`)
+- `kext/IceLakeAudio/Info.plist` → `IOPCIMatch` = `0x34c88086`
+- `IceLakeAudioDevice::probe()` → device ID `SOFAUDIO_PCI_DEVICE_ID` (`0x34c8`)
 
 Remaining:
 
@@ -132,8 +132,8 @@ Remaining:
 
 Done. References:
 
-- `kext/IclSOFAudio/Firmware/sof-icl.ri`
-- `kext/IclSOFAudio/sof_firmware_embed.s`
+- `kext/IceLakeAudio/Firmware/sof-icl.ri`
+- `kext/IceLakeAudio/sof_firmware_embed.s`
 - `kext/Makefile` firmware dependency
 
 Notes:
@@ -141,7 +141,7 @@ Notes:
 - The Infinix report shows firmware `2:2:0-57864`, ABI `3:22:1`; the kernel
   reported ABI `3:23:1`. Use firmware and topology from the same SOF release.
 - The file is recorded in `NOTICE` and its SHA-256 in
-  `kext/IclSOFAudio/Firmware/README.md`.
+  `kext/IceLakeAudio/Firmware/README.md`.
 
 If the firmware does not reach `FW_READY`, do not proceed to topology or codec
 debugging. Check the extended manifest, mailbox offsets, SRAM windows, and IPC
@@ -149,7 +149,7 @@ register layout against the ICL Linux source first.
 
 ### 3. I2C controller and codec
 
-Done. `IclSOFAudioDevice::initI2C()` brings up the DesignWare controller at
+Done. `IceLakeAudioDevice::initI2C()` brings up the DesignWare controller at
 `8086:34ea` (I2C2) as master, and `initES8336()` programs the codec at `0x19`
 using 8-bit register / 8-bit data transfers. Speaker/headphone routing and jack
 detection are implemented (see GPIO below). Remaining: switching the ADC input
@@ -190,7 +190,7 @@ microphone).
   as Linux does.
 - Plugin: on the first `ReadInput` after `StartIO` it reads the capture DPIB
   position and keeps a fixed offset from the HAL sample time; channel map is
-  stereo pass-through (`kIclSOF_CapChannelMap = 0`). Input mute is honoured.
+  stereo pass-through (`kIceLake_CapChannelMap = 0`). Input mute is honoured.
 - `scripts/collect-mic-capture.sh` collects the Linux reference (registers
   during capture, I2C trace, per-channel levels) if the capture path needs
   debugging again.
@@ -203,7 +203,7 @@ The plugin is mostly hardware-agnostic, but it assumes:
 - Stereo S16 playback.
 - 16,384-frame ring buffers.
 - Stereo S32 capture converted to stereo.
-- `IclSOFDevice` UID and the `IclSOFAudioDevice` IORegistry service name.
+- `IceLakeDevice` UID and the `IceLakeAudioDevice` IORegistry service name.
 
 Remaining:
 

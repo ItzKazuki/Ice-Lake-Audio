@@ -1,4 +1,4 @@
-IclSOFAudio
+Ice Lake Audio (IceLakeAudio, formerly IclSOFAudio)
 Copyright (c) 2026 DexterSLamb
 Licensed under BSD-3-Clause (see LICENSE).
 
@@ -6,17 +6,17 @@ This product includes and/or is derived from the following third-party
 components, each under its own license:
 
 1. Apple AudioServerPlugIn sample ("NullAudio")
-   File: plugin/IclSOFAudioPlugin.c
+   File: plugin/IceLakeAudioPlugin.c
    This file is derived from Apple's NullAudio / SimpleAudioDriver
    AudioServerPlugIn sample and remains subject to Apple's sample-code
    license, reproduced verbatim at the top of that file.
    Copyright (C) 2013 Apple Inc. All Rights Reserved.
 
 2. Sound Open Firmware (SOF) — Intel Ice Lake DSP firmware
-   File: kext/IclSOFAudio/Firmware/sof-icl.ri
+   File: kext/IceLakeAudio/Firmware/sof-icl.ri
    Intel Sound Open Firmware binary for Ice Lake, from thesofproject/sof-bin
    (v2.2.x/sof-v2.2/intel-signed/sof-icl.ri), embedded via
-   kext/IclSOFAudio/sof_firmware_embed.s.
+   kext/IceLakeAudio/sof_firmware_embed.s.
    Licensed BSD-3-Clause. Full text: LICENSE.sof
    Copyright (c) 2016 Intel Corporation. Copyright 2020 NXP.
    Upstream: https://github.com/thesofproject/sof-bin

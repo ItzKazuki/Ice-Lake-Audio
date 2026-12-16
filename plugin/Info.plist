@@ -3,17 +3,17 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleExecutable</key>
-	<string>IclSOFAudioPlugin</string>
+	<string>IceLakeAudioPlugin</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.hackintosh.IclSOFAudioPlugin</string>
+	<string>com.hackintosh.IceLakeAudioPlugin</string>
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 	<key>CFBundleVersion</key>
-	<string>0.1.0b6</string>
+	<string>0.1.0b7</string>
 	<key>CFPlugInFactories</key>
 	<dict>
 		<key>1C150FAD-1CE1-4E11-8000-1C15FA001001</key>
-		<string>IclSOFAudio_Create</string>
+		<string>IceLakeAudio_Create</string>
 	</dict>
 	<key>CFPlugInTypes</key>
 	<dict>

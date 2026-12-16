@@ -180,7 +180,7 @@ optional tools are missing.
 3. **Run the collector as root.** On Ubuntu live, `sudo` is passwordless.
 
    ```sh
-   cd /media/*/IclSOFAudio        # adjust to the mounted stick
+   cd /media/*/IceLakeAudio        # adjust to the mounted stick
    sudo bash scripts/collect-target-data.sh --trace
    # or write the result straight to the stick:
    sudo bash scripts/collect-target-data.sh --trace /media/*/LABEL/icl-target-data
@@ -363,7 +363,7 @@ whether the first kext version may claim power-management support at all.
 
 | Collected data | Code change |
 |---|---|
-| Codec address and 8-bit register access | Replace the 16-bit helper, set the real address in `IclSOFAudioConfig.hpp` |
+| Codec address and 8-bit register access | Replace the 16-bit helper, set the real address in `IceLakeAudioConfig.hpp` |
 | Init sequence + routing registers | Implement `initES8336()` and a speaker/headphone route switch |
 | Speaker/headphone GPIO offsets and polarity | Implement the enable path and jack-driven route change |
 | Jack interrupt description | Add an interrupt source and route-change handler |

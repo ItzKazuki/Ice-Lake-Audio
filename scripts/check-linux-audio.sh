@@ -12,7 +12,7 @@ if [[ $# -gt 1 ]]; then
     exit 2
 fi
 
-REPORT=${1:-"$PWD/iclsofaudio-linux-report-$(date +%Y%m%d-%H%M%S).txt"}
+REPORT=${1:-"$PWD/icelakeaudio-linux-report-$(date +%Y%m%d-%H%M%S).txt"}
 if [[ -e "$REPORT" ]]; then
     printf 'Refusing to overwrite existing file: %s\n' "$REPORT" >&2
     exit 1
@@ -184,7 +184,7 @@ else
         read -r -p 'Record 5 seconds from the default input and play it back? [y/N] ' answer
         case "$answer" in
             [yY]|[yY][eE][sS])
-                MIC_TEST=$(mktemp "${TMPDIR:-/tmp}/iclsofaudio-mic-test.XXXXXX") || {
+                MIC_TEST=$(mktemp "${TMPDIR:-/tmp}/icelakeaudio-mic-test.XXXXXX") || {
                     printf '[Could not create temporary microphone test file.]\n'
                 }
                 if [[ -n "$MIC_TEST" ]]; then

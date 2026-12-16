@@ -1,10 +1,12 @@
-# IclSOFAudio
+# Ice Lake Audio
+
+_Formerly IclSOFAudio._
 
 A macOS audio driver for the **Infinix INBOOK X2** (Intel Ice Lake-LP). It
 targets the machine's Intel **SOF** (Sound Open Firmware) audio DSP and its
 **ES8336** codec on SSP0.
 
-> **Status (`v0.1.0b6`): Audible playback on Internal Speakers and 3.5mm Headphone Jack, and internal microphone capture working.**
+> **Status (`v0.1.0b7`): Audible playback on Internal Speakers and 3.5mm Headphone Jack, and internal microphone capture working.**
 > Validated on the Infinix INBOOK X2 under macOS 15 Sequoia: SOF (`sof-icl.ri`,
 > ABI 3.22.1) boots, LPSS I2C2 (`8086:34ea`) initializes ES8326/ES8336 (`0x19`),
 > the IPC3 playback pipeline (`HOST(2) -> BUFFER(3) -> SSP0(4)`) and host HDA
@@ -31,7 +33,7 @@ targets the machine's Intel **SOF** (Sound Open Firmware) audio DSP and its
 | Sleep / wake DSP teardown | **Working** (verified on hardware 2026-12-16: manual sleep/wake; DSP and ES8326 re-initialise and speaker + mic work immediately after wake) |
 | Headset microphone (TRRS) | Not implemented (input always uses internal mic on MIC1) |
 | HDMI / DisplayPort audio | Not implemented |
-| HAL plugin (`IclSOFAudioPlugin.driver`) | **Working in `v0.1.0b4`** (dual output `'ispk'` / `'hdpn'` + auto-switch monitor) |
+| HAL plugin (`IceLakeAudioPlugin.driver`) | **Working in `v0.1.0b4`** (dual output `'ispk'` / `'hdpn'` + auto-switch monitor) |
 
 The project was previously a Comet Lake driver for the HP Chromebook C1030.
 It has been converted to Ice Lake only; the Comet Lake target, RT5682/MAX98357A
@@ -166,13 +168,13 @@ identifiers) are kept out of the repository on purpose.
 
 Two components, mirroring how CoreAudio expects a driver to be layered:
 
-- **`kext/`** — `IclSOFAudio.kext`, a kernel driver (IOKit/IOService). Boots the
+- **`kext/`** — `IceLakeAudio.kext`, a kernel driver (IOKit/IOService). Boots the
   SOF DSP, loads `sof-icl.ri` (embedded at build time), brings up the LPSS I2C
   controller for the codec, and publishes shared buffers to the HAL plugin over
   an `IOUserClient`. It builds the IPC3 playback (pipe 1) and capture (pipe 2)
   pipelines, programs the ES8326, drives the speaker/headphone GPIOs and polls
   jack detect.
-- **`plugin/`** — `IclSOFAudioPlugin.driver`, a CoreAudio **AudioServerPlugIn**
+- **`plugin/`** — `IceLakeAudioPlugin.driver`, a CoreAudio **AudioServerPlugIn**
   (HAL plugin, user space) derived from Apple's *NullAudio* sample. It exposes
   the device to CoreAudio and talks to the kext over an `IOUserClient` and shared
   memory.
@@ -191,8 +193,8 @@ Two components, mirroring how CoreAudio expects a driver to be layered:
 ## Build
 
 ```sh
-make -C kext        # -> kext/IclSOFAudio.kext
-make -C plugin      # -> plugin/IclSOFAudioPlugin.driver
+make -C kext        # -> kext/IceLakeAudio.kext
+make -C plugin      # -> plugin/IceLakeAudioPlugin.driver
 ```
 
 Prebuilt binaries are attached to each GitHub **Release**.
@@ -206,15 +208,21 @@ sudo ./install.sh
 ```
 
 It installs the HAL plugin, mounts your EFI partition and copies
-`IclSOFAudio.kext` into `EFI/OC/Kexts/`, and restarts `coreaudiod`. It does
+`IceLakeAudio.kext` into `EFI/OC/Kexts/`, and restarts `coreaudiod`. It does
 **not** edit `config.plist` — add the kext under `Kernel → Add` yourself, then
 reboot.
 
+**Upgrading from IclSOFAudio:** in `config.plist` → `Kernel → Add`, change the
+entry's `BundlePath` to `IceLakeAudio.kext` and `ExecutablePath` to
+`Contents/MacOS/IceLakeAudio`, then delete `IclSOFAudio.kext` from `EFI/OC/Kexts/`.
+`install.sh` removes the old `IclSOFAudioPlugin.driver`. The CoreAudio device has a
+new UID, so pick it again as the default output/input once.
+
 **Manual:**
 
-1. **Kext** — copy `IclSOFAudio.kext` to `EFI/OC/Kexts/`, add it under
+1. **Kext** — copy `IceLakeAudio.kext` to `EFI/OC/Kexts/`, add it under
    `Kernel → Add` in `config.plist`, reboot.
-2. **HAL plugin** — `sudo cp -R plugin/IclSOFAudioPlugin.driver /Library/Audio/Plug-Ins/HAL/`
+2. **HAL plugin** — `sudo cp -R plugin/IceLakeAudioPlugin.driver /Library/Audio/Plug-Ins/HAL/`
    then `sudo killall coreaudiod`
    (or `make -C plugin install`). (`launchctl kickstart` is refused under SIP on
    this machine; launchd restarts coreaudiod automatically.)
@@ -228,9 +236,9 @@ reboot.
 ## Uninstall
 
 ```sh
-sudo rm -rf /Library/Audio/Plug-Ins/HAL/IclSOFAudioPlugin.driver
+sudo rm -rf /Library/Audio/Plug-Ins/HAL/IceLakeAudioPlugin.driver
 sudo killall coreaudiod
-# remove IclSOFAudio.kext from EFI/OC/Kexts and your config.plist
+# remove IceLakeAudio.kext from EFI/OC/Kexts and your config.plist
 ```
 
 ## Remaining porting work
@@ -283,7 +291,7 @@ asked to. Review both artifacts for system details before sharing them.
 ## License
 
 - Original project code: **BSD-3-Clause** (see [`LICENSE`](LICENSE)).
-- `plugin/IclSOFAudioPlugin.c`: Apple sample-code license (header in the file).
-- `kext/IclSOFAudio/Firmware/sof-icl.ri`: BSD-3-Clause (see [`LICENSE.sof`](LICENSE.sof)).
+- `plugin/IceLakeAudioPlugin.c`: Apple sample-code license (header in the file).
+- `kext/IceLakeAudio/Firmware/sof-icl.ri`: BSD-3-Clause (see [`LICENSE.sof`](LICENSE.sof)).
 
 See [`NOTICE`](NOTICE) for full attributions.

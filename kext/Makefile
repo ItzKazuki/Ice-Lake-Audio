@@ -1,7 +1,7 @@
-# IclSOFAudio kext Makefile
+# IceLakeAudio kext Makefile
 # Cross-compile from arm64 (M1 Mac) to x86_64 (Hackintosh)
 
-KEXT_NAME = IclSOFAudio
+KEXT_NAME = IceLakeAudio
 KEXT_BUNDLE = $(KEXT_NAME).kext
 
 # SDK and toolchain
@@ -57,7 +57,7 @@ LDFLAGS = \
 
 # Source files
 SRCDIR = $(KEXT_NAME)
-SRCS = $(SRCDIR)/IclSOFAudioDevice.cpp
+SRCS = $(SRCDIR)/IceLakeAudioDevice.cpp
 OBJS = $(SRCS:.cpp=.o) $(SRCDIR)/sof_firmware_embed.o
 
 # Build targets
@@ -74,8 +74,8 @@ $(KEXT_BUNDLE): $(OBJS)
 	@echo "=== Compiling $< ==="
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(SRCDIR)/IclSOFAudioDevice.o: $(SRCDIR)/IclSOFAudioDevice.cpp \
-		$(SRCDIR)/IclSOFAudioDevice.hpp $(SRCDIR)/IclSOFAudioConfig.hpp
+$(SRCDIR)/IceLakeAudioDevice.o: $(SRCDIR)/IceLakeAudioDevice.cpp \
+		$(SRCDIR)/IceLakeAudioDevice.hpp $(SRCDIR)/IceLakeAudioConfig.hpp
 	@echo "=== Compiling $< ==="
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 

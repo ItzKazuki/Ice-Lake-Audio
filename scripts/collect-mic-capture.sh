@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Collect what the macOS IclSOFAudio capture path needs from a working Linux
+# Collect what the macOS IceLakeAudio capture path needs from a working Linux
 # install on the Infinix INBOOK X2: ES8326 registers before/during capture,
 # the I2C writes Linux makes when capture starts, mixer state, and a recording
 # with per-channel levels.

@@ -1,7 +1,7 @@
-#ifndef IclSOFAudioDevice_hpp
-#define IclSOFAudioDevice_hpp
+#ifndef IceLakeAudioDevice_hpp
+#define IceLakeAudioDevice_hpp
 
-#include "IclSOFAudioConfig.hpp"
+#include "IceLakeAudioConfig.hpp"
 
 #include <IOKit/IOService.h>
 #include <IOKit/IOUserClient.h>
@@ -14,51 +14,51 @@
 
 // UserClient method selectors
 enum {
-    kIclSOF_StartPlayback  = 0,
-    kIclSOF_StopPlayback   = 1,
-    kIclSOF_GetPosition    = 2,
-    kIclSOF_UpdateSPIB     = 3,
-    kIclSOF_StartCapture   = 4,
-    kIclSOF_StopCapture    = 5,
-    kIclSOF_GetCapPosition = 6,
-    kIclSOF_SetOutputRoute = 7,
-    kIclSOF_GetJackState   = 8,
-    kIclSOF_MethodCount    = 9
+    kIceLake_StartPlayback  = 0,
+    kIceLake_StopPlayback   = 1,
+    kIceLake_GetPosition    = 2,
+    kIceLake_UpdateSPIB     = 3,
+    kIceLake_StartCapture   = 4,
+    kIceLake_StopCapture    = 5,
+    kIceLake_GetCapPosition = 6,
+    kIceLake_SetOutputRoute = 7,
+    kIceLake_GetJackState   = 8,
+    kIceLake_MethodCount    = 9
 };
 
 // Shared buffer memory types for clientMemoryForType
 enum {
-    kIclSOF_MemPlayback = 0,
-    kIclSOF_MemCapture  = 1,
+    kIceLake_MemPlayback = 0,
+    kIceLake_MemCapture  = 1,
     // A single 4 KiB page of coordination flags shared with the plugin.
     // Byte 0: clamshell-muted. When non-zero, the plugin bzero's its own
     // just-written output region in DoIOOperation(WriteMix) so the audio
     // stream is digitally silenced at the source — without touching HDA
     // DMA or the DSP (avoids the PCM_PARAMS/FAILED-core-power breakage
     // that a hardware-level pause would cause).
-    kIclSOF_MemFlags    = 2
+    kIceLake_MemFlags    = 2
 };
 
-// Byte offsets within the kIclSOF_MemFlags page.
-#define kIclSOF_FlagOff_ClamshellMuted  0
-#define kIclSOF_FlagOff_JackConnected   1
+// Byte offsets within the kIceLake_MemFlags page.
+#define kIceLake_FlagOff_ClamshellMuted  0
+#define kIceLake_FlagOff_JackConnected   1
 
-#define kIclSOF_BufferFrames    16384
-#define kIclSOF_BytesPerFrame   4       // S16 stereo (playback)
-#define kIclSOF_BufferSize      (kIclSOF_BufferFrames * kIclSOF_BytesPerFrame)
+#define kIceLake_BufferFrames    16384
+#define kIceLake_BytesPerFrame   4       // S16 stereo (playback)
+#define kIceLake_BufferSize      (kIceLake_BufferFrames * kIceLake_BytesPerFrame)
 // Capture: SSP0.IN (pipeline 2) delivers 2ch S24 in 32-bit slots; the DSP
 // DAI component converts it to S32_LE for the host ring (48 kHz, 2ch). Which
 // channel carries the internal microphone is still to be measured on Linux
 // (see /mnt/project-files/mic-capture/collect-mic-capture.sh).
-#define kIclSOF_CapChannels     2
-#define kIclSOF_CapBytesPerFrame (kIclSOF_CapChannels * 4)  // 8
-#define kIclSOF_CapBufferSize   (kIclSOF_BufferFrames * kIclSOF_CapBytesPerFrame)
+#define kIceLake_CapChannels     2
+#define kIceLake_CapBytesPerFrame (kIceLake_CapChannels * 4)  // 8
+#define kIceLake_CapBufferSize   (kIceLake_BufferFrames * kIceLake_CapBytesPerFrame)
 
-class IclSOFAudioUserClient;
+class IceLakeAudioUserClient;
 
-class IclSOFAudioDevice : public IOService {
-    OSDeclareDefaultStructors(IclSOFAudioDevice)
-    friend class IclSOFAudioUserClient;
+class IceLakeAudioDevice : public IOService {
+    OSDeclareDefaultStructors(IceLakeAudioDevice)
+    friend class IceLakeAudioUserClient;
 
 public:
     bool init(OSDictionary *dict = nullptr) override;
@@ -108,7 +108,7 @@ private:
     UInt32 activeOutputRoute;   // 0 = Internal Speakers, 1 = Headphones
     SInt8 lastJackState;        // -1 = uninitialized, 0 = unplugged, 1 = plugged
 
-    // ---- SOF IPC3 plumbing (see IclSOFAudioIPC.hpp) ----
+    // ---- SOF IPC3 plumbing (see IceLakeAudioIPC.hpp) ----
     void     mboxWrite(UInt32 off, const void *src, UInt32 size);
     void     mboxRead(UInt32 off, void *dst, UInt32 size);
     void     ipcAckDspMessage();   // clear a pending DSP->host message
@@ -239,16 +239,16 @@ private:
     IOBufferMemoryDescriptor *capDmaBuf;
     IOBufferMemoryDescriptor *capBdlBuf;
 
-    // Coordination flag page shared with the plugin (see kIclSOF_MemFlags).
+    // Coordination flag page shared with the plugin (see kIceLake_MemFlags).
     // The plugin maps this read-only-ish page via IOConnectMapMemory64 and
-    // checks flagsBuf[kIclSOF_FlagOff_ClamshellMuted] on every IO cycle.
+    // checks flagsBuf[kIceLake_FlagOff_ClamshellMuted] on every IO cycle.
     IOBufferMemoryDescriptor *flagsBuf;
 public:
     IOBufferMemoryDescriptor *getFlagsBuffer() { return flagsBuf; }
 };
 
-class IclSOFAudioUserClient : public IOUserClient {
-    OSDeclareDefaultStructors(IclSOFAudioUserClient)
+class IceLakeAudioUserClient : public IOUserClient {
+    OSDeclareDefaultStructors(IceLakeAudioUserClient)
 public:
     bool initWithTask(task_t owningTask, void *securityToken, UInt32 type) override;
     bool start(IOService *provider) override;
@@ -260,18 +260,18 @@ public:
                            IOExternalMethodDispatch *dispatch, OSObject *target,
                            void *reference) override;
 private:
-    IclSOFAudioDevice *device;
+    IceLakeAudioDevice *device;
     task_t clientTask;
-    static IOReturn sStart(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static IOReturn sStop(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static IOReturn sGetPos(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static IOReturn sUpdateSPIB(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static IOReturn sStartCap(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static IOReturn sStopCap(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static IOReturn sGetCapPos(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static IOReturn sSetOutputRoute(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static IOReturn sGetJackState(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
-    static const IOExternalMethodDispatch sMethods[kIclSOF_MethodCount];
+    static IOReturn sStart(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sStop(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sGetPos(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sUpdateSPIB(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sStartCap(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sStopCap(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sGetCapPos(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sSetOutputRoute(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sGetJackState(IceLakeAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static const IOExternalMethodDispatch sMethods[kIceLake_MethodCount];
 };
 
 #endif

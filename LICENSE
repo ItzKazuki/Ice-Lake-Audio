@@ -33,9 +33,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 This BSD-3-Clause license covers the original code in this repository.
 Two bundled components carry their own licenses (see NOTICE):
 
-  * plugin/IclSOFAudioPlugin.c — derived from Apple's "NullAudio"
+  * plugin/IceLakeAudioPlugin.c — derived from Apple's "NullAudio"
     AudioServerPlugIn sample; retains Apple's sample-code license
     (reproduced at the top of that file).
 
-  * kext/IclSOFAudio/Firmware/sof-icl.ri — Intel Sound Open Firmware,
+  * kext/IceLakeAudio/Firmware/sof-icl.ri — Intel Sound Open Firmware,
     BSD-3-Clause; full text in LICENSE.sof.

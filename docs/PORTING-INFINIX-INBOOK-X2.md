@@ -4,14 +4,14 @@
 
 This document records the hardware evidence and remaining work for the
 Infinix INBOOK X2 port. The project is now Ice Lake only: the former Comet Lake
-(HP Chromebook C1030) target was removed and replaced by `IclSOFAudio`.
+(HP Chromebook C1030) target was removed and replaced by `IceLakeAudio`.
 
 **Status: hardware identified; scaffold implemented; no macOS audio and no
 macOS hardware validation.** The Linux report is useful evidence that the
 controller and an ES8336 sound card can initialize under Linux, and the owner
 confirms speaker and internal-microphone audio work there. It does not establish
 that the macOS kext, firmware, topology, or codec sequences work on this laptop.
-The unit runs macOS 15 Sequoia under OpenCore. `IclSOFAudio.kext` currently
+The unit runs macOS 15 Sequoia under OpenCore. `IceLakeAudio.kext` currently
 covers PCI/firmware/I2C scaffolding only; playback and capture return
 `kIOReturnUnsupported`.
 
