@@ -4,7 +4,7 @@ A macOS audio driver for the **Infinix INBOOK X2** (Intel Ice Lake-LP). It
 targets the machine's Intel **SOF** (Sound Open Firmware) audio DSP and its
 **ES8336** codec on SSP0.
 
-> **Status (`v0.1.0b5`): Audible playback on Internal Speakers and 3.5mm Headphone Jack, and internal microphone capture working.**
+> **Status (`v0.1.0b6`): Audible playback on Internal Speakers and 3.5mm Headphone Jack, and internal microphone capture working.**
 > Validated on the Infinix INBOOK X2 under macOS 15 Sequoia: SOF (`sof-icl.ri`,
 > ABI 3.22.1) boots, LPSS I2C2 (`8086:34ea`) initializes ES8326/ES8336 (`0x19`),
 > the IPC3 playback pipeline (`HOST(2) -> BUFFER(3) -> SSP0(4)`) and host HDA
@@ -25,6 +25,7 @@ targets the machine's Intel **SOF** (Sound Open Firmware) audio DSP and its
 | Speaker / Headphone GPIO & 3.5mm jack auto-switch | **Working in `v0.1.0b4`** (`GPP_D17` / `GPP_D2` at `0xFD6D0000`; jack detect via ES8326 `0xFB`) |
 | ICL IPC3 topology (`HOST(2) -> BUF(3) -> SSP0(4)`, pipe 1) | **Working** (`DAI_CONFIG`, `PCM_PARAMS`, `TRIG_START` all succeed) |
 | Playback (Internal Speakers & 3.5mm Jack) | **Working in `v0.1.0b4`** (audible audio verified on hardware) |
+| Start/stop pop | **Fixed in `v0.1.0b6`** (verified on hardware 2026-12-16: DAC `0x14` muted and speaker amp off while idle; a workloop timer unmutes the DAC 20 ms after SSP0 starts and enables the amp 10 ms later, with no sleep in the StartIO path; on stop the amp goes off and the DAC mutes before SSP0 stops) |
 | Capture (internal mic) | **Working in `v0.1.0b5`** (verified on hardware 2026-12-16: clean audio on both channels; IPC3 pipe 2 `SSP0.IN(8) -> BUF(7) -> HOST(6)`, HDA input stream 0 tag 1, stereo S32_LE; ES8326 ADC unmute sequenced like Linux `es8326_mute()`) |
 | Sleep / wake DSP teardown | Implemented; not yet validated on this machine |
 | HAL plugin (`IclSOFAudioPlugin.driver`) | **Working in `v0.1.0b4`** (dual output `'ispk'` / `'hdpn'` + auto-switch monitor) |
