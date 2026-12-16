@@ -4,14 +4,15 @@ A macOS audio driver for the **Infinix INBOOK X2** (Intel Ice Lake-LP). It
 targets the machine's Intel **SOF** (Sound Open Firmware) audio DSP and its
 **ES8336** codec on SSP0.
 
-> **Status (`v0.1.0b4`): Audible playback working on Internal Speakers and 3.5mm Headphone Jack.**
+> **Status (`v0.1.0b5`): Audible playback on Internal Speakers and 3.5mm Headphone Jack, and internal microphone capture working.**
 > Validated on the Infinix INBOOK X2 under macOS 15 Sequoia: SOF (`sof-icl.ri`,
 > ABI 3.22.1) boots, LPSS I2C2 (`8086:34ea`) initializes ES8326/ES8336 (`0x19`),
 > the IPC3 playback pipeline (`HOST(2) -> BUFFER(3) -> SSP0(4)`) and host HDA
 > stream (`SD7`, tag 1) output audio to both **Internal Speakers** and the
 > **3.5mm Headphone Jack**, and ES8326 `0xFB` jack detection automatically
-> switches between them. Capture, HDMI, and sleep/wake validation are still
-> pending. This is an unofficial driver for unofficial (Hackintosh) macOS
+> switches between them. The internal microphone records clean stereo through
+> the IPC3 capture pipeline (`SSP0.IN(8) -> BUFFER(7) -> HOST(6)`, HDA input
+> stream 0, tag 1). HDMI and sleep/wake validation are still pending. This is an unofficial driver for unofficial (Hackintosh) macOS
 > installs, not affiliated with Apple, Intel, Infinix, or the SOF project. Use
 > at your own risk.
 
@@ -24,7 +25,7 @@ targets the machine's Intel **SOF** (Sound Open Firmware) audio DSP and its
 | Speaker / Headphone GPIO & 3.5mm jack auto-switch | **Working in `v0.1.0b4`** (`GPP_D17` / `GPP_D2` at `0xFD6D0000`; jack detect via ES8326 `0xFB`) |
 | ICL IPC3 topology (`HOST(2) -> BUF(3) -> SSP0(4)`, pipe 1) | **Working** (`DAI_CONFIG`, `PCM_PARAMS`, `TRIG_START` all succeed) |
 | Playback (Internal Speakers & 3.5mm Jack) | **Working in `v0.1.0b4`** (audible audio verified on hardware) |
-| Capture (internal mic) | **Implemented in `v0.1.0b5`, not yet verified on hardware** (IPC3 pipe 2 `SSP0.IN(8) -> BUF(7) -> HOST(6)`, HDA input stream 0 tag 1, stereo S32_LE; ES8326 ADC unmute sequenced like Linux `es8326_mute()`; channel map pending) |
+| Capture (internal mic) | **Working in `v0.1.0b5`** (verified on hardware 2026-12-16: clean audio on both channels; IPC3 pipe 2 `SSP0.IN(8) -> BUF(7) -> HOST(6)`, HDA input stream 0 tag 1, stereo S32_LE; ES8326 ADC unmute sequenced like Linux `es8326_mute()`) |
 | Sleep / wake DSP teardown | Implemented; not yet validated on this machine |
 | HAL plugin (`IclSOFAudioPlugin.driver`) | **Working in `v0.1.0b4`** (dual output `'ispk'` / `'hdpn'` + auto-switch monitor) |
 
@@ -148,7 +149,7 @@ from other Ice Lake laptops.
 | ES8336 register init / routing sequence | Not implemented; per Linux `es8316.c` the codec uses 8-bit register addresses and 8-bit data (Linux regmap snapshot available in `reports/icl-target-data-20261214-125132/i2c/regmap-i2c-ESSX8326-00.txt`) |
 | Speaker / headphone amp GPIO (ACPI) | ACPI `_CRS` exposes 3 GpioIo + 1 GpioInt (pin indices 0) for `ESSX8326` on `I2C2`; Linux reports GPIO lines `speakers-enable`=145 and `headphone-enable`=130 (active-low) — exact ACPI-pin-to-line mapping still to be confirmed |
 | Headphone detect / jack event | GpioInt present in ACPI (`ESSX8326`); polarity/behavior not yet confirmed |
-| Capture channel map | Topology fixes 2ch/48 kHz; which channel carries the internal mic is unverified |
+| Capture channel map | Verified in `v0.1.0b5`: stereo pass-through records the internal mic on both channels |
 | DSP BARs, MSI capability, register offsets | Not captured yet |
 | Kext/plugin behaviour on macOS 15 | No validation recorded in this repository |
 | Suspend/resume behaviour | Untested |
@@ -238,7 +239,7 @@ The short version; details and acceptance criteria are in
    confirmed address and sequences.
 3. Map Ice Lake GPIOs for speaker enable and jack detect (do not reuse Comet
    Lake GPIO bases).
-4. Confirm the capture channel map and update the HAL plugin conversion.
+4. ~~Confirm the capture channel map and update the HAL plugin conversion.~~ Done in `v0.1.0b5`.
 5. Validate load, playback, capture, and sleep/wake on the unit running
    macOS 15 Sequoia.
 
