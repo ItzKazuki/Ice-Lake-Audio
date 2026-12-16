@@ -66,6 +66,7 @@
 
 #define SOF_IPC_FRAME_S16_LE        0
 #define SOF_IPC_FRAME_S24_4LE       1
+#define SOF_IPC_FRAME_S32_LE        2
 
 #define SOF_IPC_BUFFER_INTERLEAVED  0
 

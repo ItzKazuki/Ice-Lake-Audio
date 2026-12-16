@@ -24,7 +24,7 @@ targets the machine's Intel **SOF** (Sound Open Firmware) audio DSP and its
 | Speaker / Headphone GPIO & 3.5mm jack auto-switch | **Working in `v0.1.0b4`** (`GPP_D17` / `GPP_D2` at `0xFD6D0000`; jack detect via ES8326 `0xFB`) |
 | ICL IPC3 topology (`HOST(2) -> BUF(3) -> SSP0(4)`, pipe 1) | **Working** (`DAI_CONFIG`, `PCM_PARAMS`, `TRIG_START` all succeed) |
 | Playback (Internal Speakers & 3.5mm Jack) | **Working in `v0.1.0b4`** (audible audio verified on hardware) |
-| Capture | Returns `kIOReturnUnsupported` (not implemented yet) |
+| Capture (internal mic) | **Implemented in `v0.1.0b5`, not yet verified on hardware** (IPC3 pipe 2 `SSP0.IN(8) -> BUF(7) -> HOST(6)`, HDA input stream 0 tag 1, stereo S32_LE; ES8326 ADC unmute sequenced like Linux `es8326_mute()`; channel map pending) |
 | Sleep / wake DSP teardown | Implemented; not yet validated on this machine |
 | HAL plugin (`IclSOFAudioPlugin.driver`) | **Working in `v0.1.0b4`** (dual output `'ispk'` / `'hdpn'` + auto-switch monitor) |
 

@@ -137,6 +137,32 @@ extern "C" const unsigned long long sof_fw_size;
 #define ICL_BUF_COMP_ID     3
 #define ICL_DAI_COMP_ID     4
 
+// Capture graph, pipeline 2 (tplg: PCM0C <- PGA2.0 <- SSP0.IN). As for
+// playback the PGA is skipped; CoreAudio applies input gain in the plugin.
+//
+//   DAI SSP0.IN(comp 8) -> BUFFER(comp 7) -> HOST(comp 6), pipeline 2
+#define ICL_CAP_PIPE_COMP_ID    5
+#define ICL_CAP_PIPE_ID         2
+#define ICL_CAP_HOST_COMP_ID    6
+#define ICL_CAP_BUF_COMP_ID     7
+#define ICL_CAP_DAI_COMP_ID     8
+
+// ES8326 registers used by the capture path (Linux es8326.h).
+#define ES8326_CLK_INV          0x02
+#define ES8326_CLK_MUX          0x07
+#define ES8326_ADC_MUTE         0x15
+#define ES8326_VMIDSEL          0x18
+#define ES8326_ANA_MICBIAS      0x1B
+#define ES8326_ADC_HPFS1        0x34
+#define ES8326_ADC_HPFS2        0x35
+#define ES8326_CHIP_VERSION     0xFF
+#define ES8326_VERSION_B        0x03
+// High-pass filter for 48 kHz capture: Linux find_best_hpf_freq(8 Hz) picks
+// hpf_table[7][8] -> hpfl = 8 + 4, hpfr = 7 + 4.
+#define ES8326_HPF_L_48K        0x0C
+#define ES8326_HPF_R_48K        0x0B
+#define ES8326_HPF_IDLE         0x04
+
 #define ICL_BUF_BYTES       768      // tplg buffer size (192 frames x 4 B)
 #define ICL_BUF_CAPS        (SOF_MEM_CAPS_RAM | SOF_MEM_CAPS_HP | \
                              SOF_MEM_CAPS_DMA | SOF_MEM_CAPS_CACHE)
@@ -194,6 +220,8 @@ bool IclSOFAudioDevice::init(OSDictionary *d) {
     dspBoxOff = 0; hostBoxOff = 0;
     hwReady = false; isPlaying = false; isCapturing = false;
     pipelineUp = false; activePlaybackHost = 0;
+    capPipelineUp = false;
+    codecVersion = 0; capUnmuteTimer = nullptr; capUnmuteStage = 0;
     activeOutputRoute = 0; lastJackState = -1;
     commandGate = nullptr; rootDomain = nullptr; powerNotifier = nullptr;
     sharedDmaBuf = nullptr; sharedBdlBuf = nullptr;
@@ -277,6 +305,10 @@ bool IclSOFAudioDevice::start(IOService *provider) {
         commandGate = IOCommandGate::commandGate(this);
         if (commandGate) {
             getWorkLoop()->addEventSource(commandGate);
+        }
+        capUnmuteTimer = IOTimerEventSource::timerEventSource(this, &sCapUnmuteTimerFired);
+        if (capUnmuteTimer) {
+            getWorkLoop()->addEventSource(capUnmuteTimer);
         }
     }
 
@@ -462,6 +494,12 @@ bool IclSOFAudioDevice::initES8336() {
     UInt8 r01 = i2cRead8(0x01);
     UInt8 r4d = i2cRead8(0x4D);
     UInt8 r53 = i2cRead8(0x53);
+    codecVersion = i2cRead8(ES8326_CHIP_VERSION);
+    {
+        char v[48];
+        snprintf(v, sizeof(v), "ES8326 version 0x%02x", codecVersion);
+        setProperty("Codec-Version", v);
+    }
     char probe[128];
     snprintf(probe, sizeof(probe),
              "probe reg00=0x%02x reg01=0x%02x reg4d=0x%02x reg53=0x%02x",
@@ -974,6 +1012,7 @@ bool IclSOFAudioDevice::initDSP() {
                 this->hostBoxOff = hostBoxLocal;
                 this->activePlaybackHost = 0;
                 pipelineUp = false;
+                capPipelineUp = false;
                 isPlaying = false; isCapturing = false;
 
                 // Allocate the shared DMA buffers. They stay unused until a
@@ -1099,8 +1138,9 @@ void IclSOFAudioDevice::shutdownDSPGated() {
     // Silence first, teardown second — prevents the DMA-ring-loop artefact.
     fastMute();
 
-    // Stop playback if running (already on workloop, call gated form directly).
+    // Stop playback/capture if running (already on workloop, call gated forms directly).
     if (isPlaying) stopPlaybackGated();
+    if (isCapturing) stopCaptureGated();
 
     // Disable IPC interrupts
     wr32(dspBase, IPC_HIPCCTL, 0);
@@ -1135,6 +1175,8 @@ void IclSOFAudioDevice::shutdownForSleepGated() {
     // State reset only. PCI D3 (driven by IOKit PM after we return) powers
     // down DSP + HDA. Wake calls initDSP() to fully rebuild — any IPC or
     // HDA-reset polls we did here would be thrown away on wake anyway.
+    if (capUnmuteTimer) capUnmuteTimer->cancelTimeout();
+    capUnmuteStage = 0;
     hwReady = false;
     isPlaying = false;
     isCapturing = false;
@@ -1214,6 +1256,12 @@ void IclSOFAudioDevice::stop(IOService *provider) {
     // directly (single-threaded in stop, safe without the gate).
     if (isPlaying) stopPlaybackGated();
     if (isCapturing) stopCaptureGated();
+    if (capUnmuteTimer) {
+        capUnmuteTimer->cancelTimeout();
+        if (getWorkLoop()) getWorkLoop()->removeEventSource(capUnmuteTimer);
+        capUnmuteTimer->release();
+        capUnmuteTimer = nullptr;
+    }
     if (commandGate) {
         if (getWorkLoop()) getWorkLoop()->removeEventSource(commandGate);
         commandGate->release();
@@ -1724,19 +1772,377 @@ IOReturn IclSOFAudioDevice::updateSPIB(UInt32 byteOffset) {
 }
 
 // ==================== Capture Control ====================
+//
+// Capture graph (IPC3), pipeline 2, mirroring PCM0C of
+// sof-icl-es8336-ssp0.tplg without the PGA:
+//
+//   DAI SSP0.IN(8) -> BUFFER(7) -> HOST(6)
+//
+// The host side uses HDA input stream 0 (capIdx, tag 1; input and output
+// streams have separate tag spaces) with a 128 KiB ring of stereo
+// S32_LE. Ordering follows Linux sof_pcm_trigger(): for START the host DMA
+// runs first and the IPC trigger follows; for STOP the IPC goes first.
+
+IOReturn IclSOFAudioDevice::createCapturePipeline() {
+    SInt32 err = 0;
+    IOReturn ret;
+
+    // 1. Pipeline, scheduled by the capture DAI (SSP link DMA time domain).
+    {
+        sof_ipc_pipe_new p;
+        memset(&p, 0, sizeof(p));
+        p.hdr.size = sizeof(p);
+        p.hdr.cmd = SOF_IPC_GLB_TPLG_MSG | SOF_IPC_TPLG_PIPE_NEW;
+        p.comp_id = ICL_CAP_PIPE_COMP_ID;
+        p.pipeline_id = ICL_CAP_PIPE_ID;
+        p.sched_id = ICL_CAP_DAI_COMP_ID;
+        p.core = 0;
+        p.period = ICL_PERIOD_US;
+        p.priority = 0;
+        p.period_mips = ICL_PERIOD_MIPS;
+        p.frames_per_sched = 0;
+        p.xrun_limit_usecs = 0;
+        p.time_domain = SOF_TIME_DOMAIN_DMA;
+        ret = ipcSend(&p, sizeof(p), &err, nullptr);
+        if (ret != kIOReturnSuccess) {
+            IOLog("IclSOFAudio: capture PIPE_NEW failed (%d)\n", err);
+            return ret;
+        }
+    }
+
+    // 2. HOST component, capture direction, S32_LE towards the host ring.
+    {
+        sof_ipc_comp_host c;
+        memset(&c, 0, sizeof(c));
+        c.comp.hdr.size = sizeof(c);
+        c.comp.hdr.cmd = SOF_IPC_GLB_TPLG_MSG | SOF_IPC_TPLG_COMP_NEW;
+        c.comp.id = ICL_CAP_HOST_COMP_ID;
+        c.comp.type = SOF_COMP_HOST;
+        c.comp.pipeline_id = ICL_CAP_PIPE_ID;
+        c.comp.core = 0;
+        c.comp.ext_data_length = 0;
+        c.config.hdr.size = sizeof(sof_ipc_comp_config);
+        c.config.frame_fmt = SOF_IPC_FRAME_S32_LE;
+        c.direction = SOF_IPC_STREAM_CAPTURE;
+        ret = ipcSend(&c, sizeof(c), &err, nullptr);
+        if (ret != kIOReturnSuccess) {
+            IOLog("IclSOFAudio: capture COMP_NEW(host) failed (%d)\n", err);
+            return ret;
+        }
+    }
+
+    // 3. BUFFER between DAI and HOST (tplg BUF2.x: 768 bytes, same caps).
+    {
+        sof_ipc_buffer b;
+        memset(&b, 0, sizeof(b));
+        b.comp.hdr.size = sizeof(b);
+        b.comp.hdr.cmd = SOF_IPC_GLB_TPLG_MSG | SOF_IPC_TPLG_BUFFER_NEW;
+        b.comp.id = ICL_CAP_BUF_COMP_ID;
+        b.comp.type = SOF_COMP_BUFFER;
+        b.comp.pipeline_id = ICL_CAP_PIPE_ID;
+        b.comp.core = 0;
+        b.size = ICL_BUF_BYTES;
+        b.caps = ICL_BUF_CAPS;
+        b.flags = 0;
+        ret = ipcSend(&b, sizeof(b), &err, nullptr);
+        if (ret != kIOReturnSuccess) {
+            IOLog("IclSOFAudio: capture BUFFER_NEW failed (%d)\n", err);
+            return ret;
+        }
+    }
+
+    // 4. DAI SSP0, capture direction. frame_fmt is the wire format
+    //    (S24 in a 32-bit container, sample_valid_bits = 24 in DAI_CONFIG);
+    //    the DAI converts it to the pipeline's S32_LE.
+    {
+        sof_ipc_comp_dai d;
+        memset(&d, 0, sizeof(d));
+        d.comp.hdr.size = sizeof(d);
+        d.comp.hdr.cmd = SOF_IPC_GLB_TPLG_MSG | SOF_IPC_TPLG_COMP_NEW;
+        d.comp.id = ICL_CAP_DAI_COMP_ID;
+        d.comp.type = SOF_COMP_DAI;
+        d.comp.pipeline_id = ICL_CAP_PIPE_ID;
+        d.comp.core = 0;
+        d.comp.ext_data_length = 0;
+        d.config.hdr.size = sizeof(sof_ipc_comp_config);
+        d.config.frame_fmt = SOF_IPC_FRAME_S24_4LE;
+        d.direction = SOF_IPC_STREAM_CAPTURE;
+        d.dai_index = 0;
+        d.type = SOF_DAI_INTEL_SSP;
+        ret = ipcSend(&d, sizeof(d), &err, nullptr);
+        if (ret != kIOReturnSuccess) {
+            IOLog("IclSOFAudio: capture COMP_NEW(dai) failed (%d)\n", err);
+            return ret;
+        }
+    }
+
+    // 5. Connect DAI -> BUFFER -> HOST.
+    {
+        const UInt32 links[2][2] = {
+            { ICL_CAP_DAI_COMP_ID, ICL_CAP_BUF_COMP_ID  },
+            { ICL_CAP_BUF_COMP_ID, ICL_CAP_HOST_COMP_ID },
+        };
+        for (int i = 0; i < 2; i++) {
+            sof_ipc_pipe_comp_connect cn;
+            memset(&cn, 0, sizeof(cn));
+            cn.hdr.size = sizeof(cn);
+            cn.hdr.cmd = SOF_IPC_GLB_TPLG_MSG | SOF_IPC_TPLG_COMP_CONNECT;
+            cn.source_id = links[i][0];
+            cn.sink_id = links[i][1];
+            ret = ipcSend(&cn, sizeof(cn), &err, nullptr);
+            if (ret != kIOReturnSuccess) {
+                IOLog("IclSOFAudio: capture CONNECT %u->%u failed (%d)\n",
+                      links[i][0], links[i][1], err);
+                return ret;
+            }
+        }
+    }
+
+    // 6. Pipeline complete.
+    {
+        sof_ipc_pipe_ready r;
+        memset(&r, 0, sizeof(r));
+        r.hdr.size = sizeof(r);
+        r.hdr.cmd = SOF_IPC_GLB_TPLG_MSG | SOF_IPC_TPLG_PIPE_COMPLETE;
+        r.comp_id = ICL_CAP_PIPE_COMP_ID;
+        ret = ipcSend(&r, sizeof(r), &err, nullptr);
+        if (ret != kIOReturnSuccess) {
+            IOLog("IclSOFAudio: capture PIPE_COMPLETE failed (%d)\n", err);
+            return ret;
+        }
+    }
+
+    capPipelineUp = true;
+    IOLog("IclSOFAudio: capture pipeline up\n");
+    return kIOReturnSuccess;
+}
+
+// HDA input stream descriptor for the capture ring (capIdx / capTag / capSd).
+IOReturn IclSOFAudioDevice::programCaptureStream() {
+    if (!hwReady || !hdaBase) return kIOReturnNotReady;
+    if (!capDmaBuf || !capBdlBuf) return kIOReturnNoResources;
+
+    UInt32 sdOff = capSd;
+    IOPhysicalAddress bdlPhys = capBdlBuf->getPhysicalAddress();
+
+    if (ppCap) {
+        wr32(hdaBase, ppCap + PP_PPCTL,
+             rd32(hdaBase, ppCap + PP_PPCTL) | (1U << (UInt32)capIdx));
+    }
+
+    wr8(hdaBase, sdOff, (UInt8)(rd8(hdaBase, sdOff) & ~(UInt8)(SD_CTL_RUN | 0x1C)));
+    streamReset(hdaBase, sdOff);
+
+    wr8(hdaBase, sdOff + 2, (UInt8)((capTag & 0xF) << 4));
+
+    // 48 kHz / 32-bit / 2ch (BITS = 100b), 32 BDL entries of 4 KiB.
+    wr16(hdaBase, sdOff + SD_REG_FMT, 0x41);
+    wr32(hdaBase, sdOff + SD_REG_CBL, kIclSOF_CapBufferSize);
+    wr16(hdaBase, sdOff + SD_REG_LVI, (UInt16)((kIclSOF_CapBufferSize / PAGE_SIZE) - 1));
+    wr32(hdaBase, sdOff + SD_REG_BDLPL, (UInt32)(bdlPhys & 0xFFFFFFFF));
+    wr32(hdaBase, sdOff + SD_REG_BDLPU, (UInt32)(bdlPhys >> 32));
+    wr8(hdaBase, sdOff + SD_REG_STS, 0x1C);
+
+    wr8(hdaBase, sdOff, (UInt8)(rd8(hdaBase, sdOff) | 0x1C));
+    return kIOReturnSuccess;
+}
+
+IOReturn IclSOFAudioDevice::startCaptureStream() {
+    if (!hwReady || !hdaBase) return kIOReturnNotReady;
+
+    UInt32 sdOff = capSd;
+    wr32(hdaBase, HDA_INTCTL,
+         rd32(hdaBase, HDA_INTCTL) | (1U << 31) | (1U << 30) | (1U << (UInt32)capIdx));
+    wr8(hdaBase, sdOff + SD_REG_STS, 0x1C);
+    wr8(hdaBase, sdOff, (UInt8)(rd8(hdaBase, sdOff) | SD_CTL_RUN | 0x1C));
+
+    if (!poll32(hdaBase, sdOff, SD_CTL_RUN, SD_CTL_RUN, 50000)) {
+        IOLog("IclSOFAudio: capture stream %d failed to start\n", capIdx);
+        return kIOReturnTimeout;
+    }
+    return kIOReturnSuccess;
+}
+
+IOReturn IclSOFAudioDevice::stopCaptureStream() {
+    if (!hwReady || !hdaBase) return kIOReturnSuccess;
+
+    UInt32 sdOff = capSd;
+    wr8(hdaBase, sdOff, (UInt8)(rd8(hdaBase, sdOff) & ~(UInt8)(SD_CTL_RUN | 0x1C)));
+    wr32(hdaBase, HDA_INTCTL,
+         rd32(hdaBase, HDA_INTCTL) & ~(1U << (UInt32)capIdx));
+    poll32(hdaBase, sdOff, SD_CTL_RUN, 0, 50000);
+    wr8(hdaBase, sdOff + SD_REG_STS, 0x1C);
+    return kIOReturnSuccess;
+}
+
+IOReturn IclSOFAudioDevice::ipcCapturePcmParams() {
+    sof_ipc_pcm_params p;
+    memset(&p, 0, sizeof(p));
+    p.hdr.size = sizeof(p);
+    p.hdr.cmd = SOF_IPC_GLB_STREAM_MSG | SOF_IPC_STREAM_PCM_PARAMS;
+    p.comp_id = ICL_CAP_HOST_COMP_ID;
+    p.params.hdr.size = sizeof(sof_ipc_stream_params);
+    p.params.buffer.pages = (kIclSOF_CapBufferSize + PAGE_SIZE - 1) / PAGE_SIZE;
+    p.params.buffer.size = kIclSOF_CapBufferSize;
+    p.params.direction = SOF_IPC_STREAM_CAPTURE;
+    p.params.frame_fmt = SOF_IPC_FRAME_S32_LE;
+    p.params.buffer_fmt = SOF_IPC_BUFFER_INTERLEAVED;
+    p.params.rate = 48000;
+    p.params.stream_tag = (UInt16)capTag;
+    p.params.channels = kIclSOF_CapChannels;
+    p.params.sample_valid_bytes = 4;
+    p.params.sample_container_bytes = 4;
+    p.params.host_period_bytes = 48 * kIclSOF_CapBytesPerFrame;  // 1 ms
+    p.params.no_stream_position = 1;
+    p.params.cont_update_posn = 0;
+    p.params.ext_data_length = 0;
+
+    SInt32 err = 0;
+    IOReturn ret = ipcSend(&p, sizeof(p), &err, nullptr);
+    if (ret != kIOReturnSuccess) IOLog("IclSOFAudio: capture PCM_PARAMS failed (%d)\n", err);
+    return ret;
+}
+
+IOReturn IclSOFAudioDevice::ipcStreamCmd(UInt32 compId, UInt32 streamCmd) {
+    sof_ipc_stream s;
+    memset(&s, 0, sizeof(s));
+    s.hdr.size = sizeof(s);
+    s.hdr.cmd = SOF_IPC_GLB_STREAM_MSG | streamCmd;
+    s.comp_id = compId;
+    return ipcSend(&s, sizeof(s), nullptr, nullptr);
+}
+
+// ---- ES8326 capture sequencing (Linux es8326_mute(), capture direction) ----
+
+void IclSOFAudioDevice::codecCaptureStart() {
+    if (!i2cBase) return;
+    // Clock polarity / mux as Linux sets them on any unmute.
+    i2cUpdate8(ES8326_CLK_INV, 0xC0, 0x00);
+    i2cUpdate8(ES8326_CLK_MUX, 0x80, 0x00);
+    // Keep the ADC muted until the delayed stages below run. MIC1 is already
+    // selected by initES8336() (reg 0x23 = 0x14, Linux quirk 0x0 maps the
+    // internal mic to MIC1), and ADC1/ADC2 sources are 0x44 / 0x66.
+    i2cUpdate8(ES8326_ADC_MUTE, 0x0F, 0x0F);
+
+    capUnmuteStage = 1;
+    if (capUnmuteTimer) {
+        capUnmuteTimer->setTimeoutMS(300);
+    } else {
+        // No timer (should not happen): run the stages inline.
+        IOSleep(300);
+        capUnmuteStep();
+        IOSleep(100);
+        capUnmuteStep();
+    }
+}
+
+void IclSOFAudioDevice::capUnmuteStep() {
+    if (!isCapturing && capUnmuteStage == 0) return;
+    if (capUnmuteStage == 1) {
+        if (codecVersion > ES8326_VERSION_B) {
+            i2cUpdate8(ES8326_ANA_MICBIAS, 0x70, 0x70);
+            i2cUpdate8(ES8326_VMIDSEL, 0x40, 0x00);
+        }
+        capUnmuteStage = 2;
+        if (capUnmuteTimer) capUnmuteTimer->setTimeoutMS(100);
+    } else if (capUnmuteStage == 2) {
+        // Linux es8326_capture_pop_handler(): HPF for the capture rate, unmute.
+        i2cUpdate8(ES8326_ADC_HPFS1, 0x0F, ES8326_HPF_L_48K);
+        i2cUpdate8(ES8326_ADC_HPFS2, 0x0F, ES8326_HPF_R_48K);
+        i2cUpdate8(ES8326_ADC_MUTE, 0x0F, 0x00);
+        capUnmuteStage = 0;
+        char s[96];
+        snprintf(s, sizeof(s), "ADC unmuted (r15=0x%02x r1b=0x%02x r23=0x%02x)",
+                 i2cRead8(ES8326_ADC_MUTE), i2cRead8(ES8326_ANA_MICBIAS), i2cRead8(0x23));
+        setProperty("Capture-Codec", s);
+    }
+}
+
+void IclSOFAudioDevice::sCapUnmuteTimerFired(OSObject *owner, IOTimerEventSource *) {
+    // Timer actions run on the driver workloop, serialized with commandGate.
+    IclSOFAudioDevice *self = OSDynamicCast(IclSOFAudioDevice, owner);
+    if (self && self->isCapturing && self->hwReady) self->capUnmuteStep();
+}
+
+void IclSOFAudioDevice::codecCaptureStop() {
+    if (capUnmuteTimer) capUnmuteTimer->cancelTimeout();
+    capUnmuteStage = 0;
+    if (!i2cBase) return;
+    i2cUpdate8(ES8326_ADC_MUTE, 0x0F, 0x0F);
+    if (codecVersion > ES8326_VERSION_B) {
+        i2cUpdate8(ES8326_VMIDSEL, 0x40, 0x40);
+        i2cUpdate8(ES8326_ANA_MICBIAS, 0x70, 0x30);
+    }
+    i2cUpdate8(ES8326_ADC_HPFS1, 0x0F, ES8326_HPF_IDLE);
+    i2cUpdate8(ES8326_ADC_HPFS2, 0x0F, ES8326_HPF_IDLE);
+}
+
+// ---- public capture entry points -------------------------------------------
 
 IOReturn IclSOFAudioDevice::startCaptureGated() {
-    // ES8336/SSP0 capture parameters are not measured yet, and the Ice Lake
-    // NHLT on the target machine reports no DMIC devices.
-    return kIOReturnUnsupported;
+    if (!hwReady) return kIOReturnNotReady;
+    if (isCapturing) return kIOReturnSuccess;
+
+    if (capDmaBuf) bzero(capDmaBuf->getBytesNoCopy(), kIclSOF_CapBufferSize);
+
+    IOReturn ret;
+    if (!capPipelineUp) {
+        ret = createCapturePipeline();
+        if (ret != kIOReturnSuccess) {
+            setProperty("Capture", "pipeline creation failed");
+            return ret;
+        }
+    }
+
+    // DAI_CONFIG reaches every SSP0 DAI component, including the capture one
+    // created above. If SSP0 is already running for playback with the same
+    // config, the firmware keeps it as is.
+    ret = configureSsp0();
+    if (ret != kIOReturnSuccess) { setProperty("Capture", "DAI_CONFIG failed"); return ret; }
+
+    ret = programCaptureStream();
+    if (ret != kIOReturnSuccess) { setProperty("Capture", "host stream setup failed"); return ret; }
+
+    ret = ipcCapturePcmParams();
+    if (ret != kIOReturnSuccess) { setProperty("Capture", "PCM_PARAMS failed"); return ret; }
+
+    // Linux sof_pcm_trigger() START: host DMA first, then the IPC trigger.
+    ret = startCaptureStream();
+    if (ret != kIOReturnSuccess) {
+        ipcStreamCmd(ICL_CAP_HOST_COMP_ID, SOF_IPC_STREAM_PCM_FREE);
+        setProperty("Capture", "host DMA start failed");
+        return ret;
+    }
+
+    ret = ipcStreamCmd(ICL_CAP_HOST_COMP_ID, SOF_IPC_STREAM_TRIG_START);
+    if (ret != kIOReturnSuccess) {
+        stopCaptureStream();
+        ipcStreamCmd(ICL_CAP_HOST_COMP_ID, SOF_IPC_STREAM_PCM_FREE);
+        setProperty("Capture", "TRIG_START failed");
+        return ret;
+    }
+
+    isCapturing = true;
+    codecCaptureStart();
+    setProperty("Capture", "SSP0.IN running (IPC3, pipe 2)");
+    IOLog("IclSOFAudio: capture started\n");
+    return kIOReturnSuccess;
 }
 
 IOReturn IclSOFAudioDevice::stopCaptureGated() {
     if (!isCapturing) return kIOReturnSuccess;
+
+    codecCaptureStop();
+    if (hwReady) {
+        ipcStreamCmd(ICL_CAP_HOST_COMP_ID, SOF_IPC_STREAM_TRIG_STOP);
+        stopCaptureStream();
+        ipcStreamCmd(ICL_CAP_HOST_COMP_ID, SOF_IPC_STREAM_PCM_FREE);
+    }
     if (capDmaBuf) {
         bzero(capDmaBuf->getBytesNoCopy(), kIclSOF_CapBufferSize);
     }
     isCapturing = false;
+    setProperty("Capture", "stopped");
     return kIOReturnSuccess;
 }
 
