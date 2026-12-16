@@ -26,6 +26,7 @@ targets the machine's Intel **SOF** (Sound Open Firmware) audio DSP and its
 | ICL IPC3 topology (`HOST(2) -> BUF(3) -> SSP0(4)`, pipe 1) | **Working** (`DAI_CONFIG`, `PCM_PARAMS`, `TRIG_START` all succeed) |
 | Playback (Internal Speakers & 3.5mm Jack) | **Working in `v0.1.0b4`** (audible audio verified on hardware) |
 | Start/stop pop | **Fixed in `v0.1.0b6`** (verified on hardware 2026-12-16: DAC `0x14` muted and speaker amp off while idle; a workloop timer unmutes the DAC 20 ms after SSP0 starts and enables the amp 10 ms later, with no sleep in the StartIO path; on stop the amp goes off and the DAC mutes before SSP0 stops) |
+| Output level | **Raised in `volume-boost`** (verified on hardware 2026-12-16: removed the plugin's fixed x0.25 / -12 dB output attenuation; soft limiter above 85% full scale prevents hard clipping) |
 | Capture (internal mic) | **Working in `v0.1.0b5`** (verified on hardware 2026-12-16: clean audio on both channels; IPC3 pipe 2 `SSP0.IN(8) -> BUF(7) -> HOST(6)`, HDA input stream 0 tag 1, stereo S32_LE; ES8326 ADC unmute sequenced like Linux `es8326_mute()`) |
 | Sleep / wake DSP teardown | Implemented; not yet validated on this machine |
 | HAL plugin (`IclSOFAudioPlugin.driver`) | **Working in `v0.1.0b4`** (dual output `'ispk'` / `'hdpn'` + auto-switch monitor) |
@@ -210,8 +211,9 @@ reboot.
 1. **Kext** — copy `IclSOFAudio.kext` to `EFI/OC/Kexts/`, add it under
    `Kernel → Add` in `config.plist`, reboot.
 2. **HAL plugin** — `sudo cp -R plugin/IclSOFAudioPlugin.driver /Library/Audio/Plug-Ins/HAL/`
-   then `sudo launchctl kickstart -kp system/com.apple.audio.coreaudiod`
-   (or `make -C plugin install`).
+   then `sudo killall coreaudiod`
+   (or `make -C plugin install`). (`launchctl kickstart` is refused under SIP on
+   this machine; launchd restarts coreaudiod automatically.)
 
 > **Signing note.** The binaries are **not code-signed**. Loading an unsigned kext
 > requires the usual Hackintosh kernel-integrity settings (OpenCore already relaxes
@@ -223,7 +225,7 @@ reboot.
 
 ```sh
 sudo rm -rf /Library/Audio/Plug-Ins/HAL/IclSOFAudioPlugin.driver
-sudo launchctl kickstart -kp system/com.apple.audio.coreaudiod
+sudo killall coreaudiod
 # remove IclSOFAudio.kext from EFI/OC/Kexts and your config.plist
 ```
 
