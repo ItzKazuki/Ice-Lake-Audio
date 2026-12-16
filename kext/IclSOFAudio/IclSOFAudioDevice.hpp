@@ -7,6 +7,7 @@
 #include <IOKit/IOUserClient.h>
 #include <IOKit/IOCommandGate.h>
 #include <IOKit/IOWorkLoop.h>
+#include <IOKit/IOTimerEventSource.h>
 #include <IOKit/pci/IOPCIDevice.h>
 #include <IOKit/IOBufferMemoryDescriptor.h>
 #include <IOKit/pwr_mgt/RootDomain.h>
@@ -45,8 +46,10 @@ enum {
 #define kIclSOF_BufferFrames    16384
 #define kIclSOF_BytesPerFrame   4       // S16 stereo (playback)
 #define kIclSOF_BufferSize      (kIclSOF_BufferFrames * kIclSOF_BytesPerFrame)
-// Capture format is not measured on the Ice Lake target yet. ES8336 capture
-// on SSP0 is expected to be stereo S32; confirm on the machine before use.
+// Capture: SSP0.IN (pipeline 2) delivers 2ch S24 in 32-bit slots; the DSP
+// DAI component converts it to S32_LE for the host ring (48 kHz, 2ch). Which
+// channel carries the internal microphone is still to be measured on Linux
+// (see /mnt/project-files/mic-capture/collect-mic-capture.sh).
 #define kIclSOF_CapChannels     2
 #define kIclSOF_CapBytesPerFrame (kIclSOF_CapChannels * 4)  // 8
 #define kIclSOF_CapBufferSize   (kIclSOF_BufferFrames * kIclSOF_CapBytesPerFrame)
@@ -100,6 +103,7 @@ private:
     bool isPlaying;
     bool isCapturing;
     bool pipelineUp;           // reply: playback pipeline created on the DSP
+    bool capPipelineUp;        // capture pipeline (pipe 2) created on the DSP
     UInt32 activePlaybackHost;  // comp_id of active playback pipeline HOST
     UInt32 activeOutputRoute;   // 0 = Internal Speakers, 1 = Headphones
     SInt8 lastJackState;        // -1 = uninitialized, 0 = unplugged, 1 = plugged
@@ -116,6 +120,14 @@ private:
     IOReturn stopHostStream();
     IOReturn ipcPcmParams();
     IOReturn ipcTrigger(UInt32 streamCmd);
+
+    // Capture (pipeline 2: SSP0.IN -> BUFFER -> HOST)
+    IOReturn createCapturePipeline();
+    IOReturn programCaptureStream();
+    IOReturn startCaptureStream();
+    IOReturn stopCaptureStream();
+    IOReturn ipcCapturePcmParams();
+    IOReturn ipcStreamCmd(UInt32 compId, UInt32 streamCmd);
 
     // Serialization: all hw-touching paths (setPowerState, UserClient methods,
     // WillSleep message) run on the same workloop via commandGate.
@@ -190,6 +202,18 @@ private:
     bool i2cUpdate8(UInt8 reg, UInt8 mask, UInt8 val);
     bool initCodec();
     bool initES8336();
+
+    // ES8326 capture power/unmute sequencing (Linux es8326_mute() for
+    // SNDRV_PCM_STREAM_CAPTURE). The ADC is unmuted in two delayed stages
+    // (300 ms, then 100 ms) to avoid the capture pop; the delays run on a
+    // workloop timer so StartIO is not blocked.
+    UInt8 codecVersion;               // ES8326 reg 0xFF
+    IOTimerEventSource *capUnmuteTimer;
+    int capUnmuteStage;               // 0 idle, 1 = waiting 300 ms, 2 = waiting 100 ms
+    void codecCaptureStart();
+    void codecCaptureStop();
+    void capUnmuteStep();
+    static void sCapUnmuteTimerFired(OSObject *owner, IOTimerEventSource *sender);
     void setAudioGpio(bool spkHigh, bool hpHigh);
     void setSpeakerAmp(bool enable);
     UInt32 readJackGpio();

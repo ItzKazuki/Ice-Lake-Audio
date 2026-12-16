@@ -5,7 +5,7 @@ hardware evidence comes from an Infinix INBOOK X2; see
 [the Infinix handoff](PORTING-INFINIX-INBOOK-X2.md) and the
 [Linux diagnostic report](reports/cmlsofaudio-linux-report-20261213-171008.txt).
 
-> **Status (`v0.1.0b4`): M1 & M2 playback verified on hardware (Internal Speakers + 3.5mm Jack).**
+> **Status (`v0.1.0b5`): playback (Internal Speakers + 3.5mm Jack) and internal-mic capture verified on hardware.**
 > The kext boots `sof-icl.ri`, reaches `FW_READY` (ABI 3.22.1), brings up LPSS
 > I2C2 (`8086:34ea`) and programs ES8326/ES8336 (`0x19`). Playback builds the
 > IPC3 graph `HOST(2) -> BUFFER(3) -> DAI SSP0(4)` on pipeline 1, sends
@@ -13,9 +13,12 @@ hardware evidence comes from an Infinix INBOOK X2; see
 > Audible audio is verified on both **Internal Speakers** (`GPP_D17=1, GPP_D2=1`
 > at `0xFD6D0000`) and the **3.5mm Headphone Jack** (`GPP_D17=0, GPP_D2=0`),
 > with automatic jack detection via ES8326 `0xFB` (`HPDET_STA`) and dual
-> `'ispk'` / `'hdpn'` data sources in `IclSOFAudioPlugin.driver`. Capture, HDMI,
-> and sleep/wake validation are not completed yet (`startCapture()` still returns
-> `kIOReturnUnsupported`).
+> `'ispk'` / `'hdpn'` data sources in `IclSOFAudioPlugin.driver`. Capture builds
+> pipeline 2 `DAI SSP0.IN(8) -> BUFFER(7) -> HOST(6)` on HDA input stream 0
+> (tag 1, stereo S32_LE) and records the internal microphone cleanly on both
+> channels. HDMI and sleep/wake validation are not completed yet. The
+> "Current state of the tree" section below predates `v0.1.0b2` and is kept for
+> history.
 
 ## Current state of the tree
 
@@ -224,26 +227,26 @@ Remaining:
 
 ### 6. Capture
 
-Current references:
+Done in `v0.1.0b5` and verified on hardware (clean stereo from the internal
+microphone).
 
-- `IclSOFAudioDevice.hpp`: `kIclSOF_CapChannels = 2`,
-  `kIclSOF_CapBytesPerFrame = 8` — an unverified ES8336 assumption.
-- `startCaptureGated()` returns `kIOReturnUnsupported`.
-- `plugin/IclSOFAudioPlugin.c` capture conversion reads stereo S32.
-
-Remaining:
-
-- The topology already fixes capture at 48 kHz, 2 channels, S16/S24/S32_LE
-  with a 65536-byte buffer; the remaining question is the measured channel map
-  (which channel carries the built-in microphone) and whether ES8336 needs a
-  different runtime format.
-- Collect that with `arecord --dump-hw-params` plus a recorded sample as
-  described in
-  [Target data collection](TARGET-DATA-COLLECTION.md#44-capture-path-item-5).
-- ES8336 analog capture is not the old 4-channel PDM DMIC path. Expect a
-  different HDA stream format and a different conversion in the plugin.
-- Update both the kext constants and the plugin conversion together; a mismatch
-  produces noise, silence, or a channel-count error rather than a clear failure.
+- Kext: `createCapturePipeline()` builds pipeline 2
+  (`DAI SSP0.IN(8) -> BUFFER(7) -> HOST(6)`, no PGA). `startCaptureGated()`
+  sends `DAI_CONFIG`, programs HDA input stream 0 (tag 1, `FMT=0x41`, 128 KiB
+  ring), sends `PCM_PARAMS` (S32_LE, 2ch, 48 kHz), starts the host DMA and then
+  `TRIG_START`, following Linux `sof_pcm_trigger()`.
+- Codec: MIC1 is selected by the init (`0x23 = 0x14`). On start the ADC stays
+  muted and is unmuted in two timer stages (300 ms, then 100 ms) with the 48 kHz
+  high-pass values (`0x34 = 0x0C`, `0x35 = 0x0B`), as in Linux
+  `es8326_mute()` / `es8326_capture_pop_handler()`. This board's ES8326
+  reports version `0x00`, so the version-gated MICBIAS/VMIDSEL steps are skipped,
+  as Linux does.
+- Plugin: on the first `ReadInput` after `StartIO` it reads the capture DPIB
+  position and keeps a fixed offset from the HAL sample time; channel map is
+  stereo pass-through (`kIclSOF_CapChannelMap = 0`). Input mute is honoured.
+- `scripts/collect-mic-capture.sh` collects the Linux reference (registers
+  during capture, I2C trace, per-channel levels) if the capture path needs
+  debugging again.
 
 ### 7. HAL plugin
 

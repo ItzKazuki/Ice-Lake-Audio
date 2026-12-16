@@ -222,6 +222,19 @@ static mach_vm_size_t			gSharedBufferSize				= 0;
 #define kIclSOF_BufferSize		(kIclSOF_BufferFrames * kIclSOF_BytesPerFrame)
 static void*					gCaptureBuffer					= NULL;
 static mach_vm_size_t			gCaptureBufferSize				= 0;
+//	Capture ring: stereo S32_LE written by HDA input stream 0 (see kext
+//	startCaptureGated()). The HAL sample clock and the capture DMA start at
+//	different moments, so on the first ReadInput the plugin measures the
+//	capture write position and keeps a fixed offset from the HAL sample time.
+#define kIclSOF_CapChannels		2
+#define kIclSOF_CapSafetyFrames	96		//	2 ms behind the DMA write pointer
+//	Which channel carries the built-in microphone is not measured yet.
+//	0 = pass both ADC channels through, 1 = left (ADC1/MIC1) to both,
+//	2 = right (ADC2) to both. Finalise from collect-mic-capture.sh output.
+#define kIclSOF_CapChannelMap	0
+static int						gCaptureRunning					= 0;
+static int						gCapOffsetValid					= 0;
+static SInt64					gCapOffsetFrames				= 0;
 // one-byte coordination flag read from shared kext page. Lets the
 // kext tell us "user closed the lid, stop emitting real audio" without any
 // DMA/DSP-level intervention (hardware stays happy, HAL stays happy).
@@ -4070,8 +4083,15 @@ static OSStatus	IclSOF_StartIO(AudioServerPlugInDriverRef inDriver, AudioObjectI
 			}
 			else
 			{
-				//	Capture is not implemented for Ice Lake yet; ignore errors.
-				IOConnectCallScalarMethod(gKextConnection, kIclSOF_StartCapture, NULL, 0, NULL, NULL);
+				//	Capture (SSP0.IN, pipeline 2). A failure leaves output
+				//	working and the input stream delivers silence.
+				gCapOffsetValid = 0;
+				kern_return_t ckr2 = IOConnectCallScalarMethod(gKextConnection, kIclSOF_StartCapture, NULL, 0, NULL, NULL);
+				gCaptureRunning = (ckr2 == KERN_SUCCESS);
+				if(!gCaptureRunning)
+				{
+					LogError("IclSOF_StartIO: StartCapture failed (0x%x); input will be silent", ckr2);
+				}
 			}
 		}
 
@@ -4128,6 +4148,8 @@ static OSStatus	IclSOF_StopIO(AudioServerPlugInDriverRef inDriver, AudioObjectID
 		{
 			IOConnectCallScalarMethod(gKextConnection, kIclSOF_StopPlayback, NULL, 0, NULL, NULL);
 			IOConnectCallScalarMethod(gKextConnection, kIclSOF_StopCapture, NULL, 0, NULL, NULL);
+			gCaptureRunning = 0;
+			gCapOffsetValid = 0;
 			if(gSharedBuffer) {
 				IOConnectUnmapMemory64(gKextConnection, 0, mach_task_self(), (mach_vm_address_t)gSharedBuffer);
 				gSharedBuffer = NULL; gSharedBufferSize = 0;
@@ -4290,29 +4312,50 @@ static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 	//	Handle IO operations
 	if(inOperationID == kAudioServerPlugInIOOperationReadInput)
 	{
-		//	Read from the capture buffer: S32 -> stereo Float32.
-		//	The Ice Lake capture format is not verified yet; ES8336 on SSP0
-		//	is expected to deliver stereo S32. Confirm with Linux hw_params
-		//	before relying on this conversion.
-		if(gCaptureBuffer != NULL && gKextConnection != 0)
+		//	Read from the capture ring: stereo S32_LE -> stereo Float32.
+		Float32 *dst = (Float32 *)ioMainBuffer;
+		if(gCaptureBuffer != NULL && gKextConnection != 0 && gCaptureRunning &&
+		   gCaptureBufferSize >= (mach_vm_size_t)kIclSOF_BufferFrames * kIclSOF_CapChannels * sizeof(int32_t))
 		{
-			#define kCapCh 2
-			UInt64 sampleTime = (UInt64)inIOCycleInfo->mInputTime.mSampleTime;
-			UInt32 frameOffset = (UInt32)(sampleTime % kIclSOF_BufferFrames);
+			SInt64 sampleTime = (SInt64)inIOCycleInfo->mInputTime.mSampleTime;
+
+			//	Anchor the HAL input sample time to the capture DMA position
+			//	once per StartIO: the cycle that ends at sampleTime +
+			//	frameSize must lie just behind the DMA write pointer.
+			if(!gCapOffsetValid)
+			{
+				uint64_t capPos = 0;
+				uint32_t outCnt = 1;
+				if(IOConnectCallScalarMethod(gKextConnection, kIclSOF_GetCapPosition, NULL, 0, &capPos, &outCnt) == KERN_SUCCESS)
+				{
+					SInt64 readStart = (SInt64)capPos - (SInt64)inIOBufferFrameSize - kIclSOF_CapSafetyFrames;
+					gCapOffsetFrames = readStart - sampleTime;
+					gCapOffsetValid = 1;
+				}
+			}
 
 			const int32_t *src = (const int32_t *)gCaptureBuffer;
-			Float32 *dst = (Float32 *)ioMainBuffer;
-			Float32 micGain = gVolume_Input_Master_Value;
+			Float32 gain = gMute_Input_Master_Value ? 0.0f : gVolume_Input_Master_Value;
+			const Float32 scale = 1.0f / 2147483648.0f;
+			SInt64 start = sampleTime + gCapOffsetFrames;
+			SInt64 ringFrames = (SInt64)kIclSOF_BufferFrames;
 
 			for(UInt32 f = 0; f < inIOBufferFrameSize; f++)
 			{
-				UInt32 srcFrame = (frameOffset + f) % kIclSOF_BufferFrames;
-				Float32 L = (Float32)src[srcFrame * kCapCh + 0] / 2147483647.0f * micGain;
-				Float32 R = (Float32)src[srcFrame * kCapCh + 1] / 2147483647.0f * micGain;
+				SInt64 pos = (start + (SInt64)f) % ringFrames;
+				if(pos < 0) pos += ringFrames;
+				Float32 L = (Float32)src[pos * kIclSOF_CapChannels + 0] * scale;
+				Float32 R = (Float32)src[pos * kIclSOF_CapChannels + 1] * scale;
+#if kIclSOF_CapChannelMap == 1
+				R = L;
+#elif kIclSOF_CapChannelMap == 2
+				L = R;
+#endif
+				L *= gain; R *= gain;
 				if(L > 1.0f) L = 1.0f; if(L < -1.0f) L = -1.0f;
 				if(R > 1.0f) R = 1.0f; if(R < -1.0f) R = -1.0f;
-				dst[f * 2 + 0] = L;
-				dst[f * 2 + 1] = R;
+				dst[f * 2 + 0] = gCapOffsetValid ? L : 0.0f;
+				dst[f * 2 + 1] = gCapOffsetValid ? R : 0.0f;
 			}
 		}
 		else
