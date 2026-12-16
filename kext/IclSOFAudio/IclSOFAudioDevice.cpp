@@ -222,6 +222,7 @@ bool IclSOFAudioDevice::init(OSDictionary *d) {
     pipelineUp = false; activePlaybackHost = 0;
     capPipelineUp = false;
     codecVersion = 0; capUnmuteTimer = nullptr; capUnmuteStage = 0;
+    playUnmuteTimer = nullptr; playUnmuteStage = 0; speakerAmpOn = false;
     activeOutputRoute = 0; lastJackState = -1;
     commandGate = nullptr; rootDomain = nullptr; powerNotifier = nullptr;
     sharedDmaBuf = nullptr; sharedBdlBuf = nullptr;
@@ -309,6 +310,10 @@ bool IclSOFAudioDevice::start(IOService *provider) {
         capUnmuteTimer = IOTimerEventSource::timerEventSource(this, &sCapUnmuteTimerFired);
         if (capUnmuteTimer) {
             getWorkLoop()->addEventSource(capUnmuteTimer);
+        }
+        playUnmuteTimer = IOTimerEventSource::timerEventSource(this, &sPlayUnmuteTimerFired);
+        if (playUnmuteTimer) {
+            getWorkLoop()->addEventSource(playUnmuteTimer);
         }
     }
 
@@ -559,7 +564,9 @@ bool IclSOFAudioDevice::initES8336() {
     i2cWrite8(0x11, 0x81);
     i2cWrite8(0x12, 0x00);
     i2cWrite8(0x13, 0x00);
-    i2cWrite8(0x14, 0x00);
+    // DAC muted while idle (Linux es8326 init does the same); playback
+    // unmutes it from playUnmuteStep() once SSP0 clocks are running.
+    i2cWrite8(0x14, 0x03);
     i2cWrite8(0x15, 0x0F);
     i2cWrite8(0x16, 0x00);
     i2cWrite8(0x17, 0x40);
@@ -625,9 +632,11 @@ bool IclSOFAudioDevice::initES8336() {
     setProperty("Codec", done);
     IOLog("IclSOFAudio: %s\n", done);
 
-    // Drive the Ice Lake-LP speaker amplifier GPIO (GPP_D17, Linux line 145,
-    // active-low) so the internal speakers unmute.
-    setSpeakerAmp(true);
+    // Speaker amplifier (GPP_D17) stays off until playback is running; see
+    // playUnmuteStep(). Switching it on with the DAC idle and no SSP clock
+    // amplified the DAC start-up transient into an audible pop.
+    speakerAmpOn = false;
+    applyOutputGpio();
     return true;
 }
 
@@ -1177,6 +1186,9 @@ void IclSOFAudioDevice::shutdownForSleepGated() {
     // HDA-reset polls we did here would be thrown away on wake anyway.
     if (capUnmuteTimer) capUnmuteTimer->cancelTimeout();
     capUnmuteStage = 0;
+    if (playUnmuteTimer) playUnmuteTimer->cancelTimeout();
+    playUnmuteStage = 0;
+    speakerAmpOn = false;
     hwReady = false;
     isPlaying = false;
     isCapturing = false;
@@ -1256,6 +1268,12 @@ void IclSOFAudioDevice::stop(IOService *provider) {
     // directly (single-threaded in stop, safe without the gate).
     if (isPlaying) stopPlaybackGated();
     if (isCapturing) stopCaptureGated();
+    if (playUnmuteTimer) {
+        playUnmuteTimer->cancelTimeout();
+        if (getWorkLoop()) getWorkLoop()->removeEventSource(playUnmuteTimer);
+        playUnmuteTimer->release();
+        playUnmuteTimer = nullptr;
+    }
     if (capUnmuteTimer) {
         capUnmuteTimer->cancelTimeout();
         if (getWorkLoop()) getWorkLoop()->removeEventSource(capUnmuteTimer);
@@ -1732,6 +1750,16 @@ IOReturn IclSOFAudioDevice::startPlaybackGated() {
 
     isPlaying = true;
     activePlaybackHost = ICL_HOST_COMP_ID;
+
+    // Anti-pop: DAC unmute 20 ms after the clocks start, amp 10 ms later.
+    // Timer-driven so StartIO returns immediately.
+    playUnmuteStage = 1;
+    if (playUnmuteTimer) {
+        playUnmuteTimer->setTimeoutMS(20);
+    } else {
+        playUnmuteStep();
+        playUnmuteStep();
+    }
     setProperty("Playback", "SSP0 running (IPC3)");
     IOLog("IclSOFAudio: playback started\n");
     return kIOReturnSuccess;
@@ -1739,6 +1767,15 @@ IOReturn IclSOFAudioDevice::startPlaybackGated() {
 
 IOReturn IclSOFAudioDevice::stopPlaybackGated() {
     if (!isPlaying) return kIOReturnSuccess;
+
+    // Anti-pop: amp off, DAC mute, let the output settle, then stop SSP0.
+    // (A short sleep is harmless here: the HAL is not anchoring time on stop.)
+    if (playUnmuteTimer) playUnmuteTimer->cancelTimeout();
+    playUnmuteStage = 0;
+    speakerAmpOn = false;
+    applyOutputGpio();
+    if (i2cBase) i2cUpdate8(0x14, 0x03, 0x03);
+    IOSleep(10);
 
     // Linux sof_pcm_trigger(): IPC stop first, then stop the host DMA, then
     // hw_free (PCM_FREE resets the pipeline back to READY; components stay).
@@ -2166,16 +2203,35 @@ UInt32 IclSOFAudioDevice::getCapturePosition() {
 
 IOReturn IclSOFAudioDevice::setOutputRouteGated(UInt32 route) {
     activeOutputRoute = (route != 0) ? 1U : 0U;
-    if (activeOutputRoute == 0) {
-        // Internal Speakers: D17=1, D2=1
-        setAudioGpio(true, true);
-        setProperty("Output-Route", "Internal Speakers");
-    } else {
-        // Headphones: mute internal speaker amp (D17=0), enable HP (D2=0)
-        setAudioGpio(false, false);
-        setProperty("Output-Route", "Headphones");
-    }
+    applyOutputGpio();
+    setProperty("Output-Route", activeOutputRoute == 0 ? "Internal Speakers" : "Headphones");
     return kIOReturnSuccess;
+}
+
+// GPIO state for the current route. Speakers: D17=1, D2=1, but only once the
+// anti-pop sequence has enabled the amp (speakerAmpOn); otherwise, and for
+// headphones, D17=0, D2=0.
+void IclSOFAudioDevice::applyOutputGpio() {
+    bool spk = (activeOutputRoute == 0) && speakerAmpOn;
+    setAudioGpio(spk, spk);
+}
+
+void IclSOFAudioDevice::playUnmuteStep() {
+    if (!isPlaying || !hwReady) { playUnmuteStage = 0; return; }
+    if (playUnmuteStage == 1) {
+        if (i2cBase) i2cUpdate8(0x14, 0x03, 0x00);   // DAC unmute
+        playUnmuteStage = 2;
+        if (playUnmuteTimer) playUnmuteTimer->setTimeoutMS(10);
+    } else if (playUnmuteStage == 2) {
+        speakerAmpOn = true;
+        applyOutputGpio();
+        playUnmuteStage = 0;
+    }
+}
+
+void IclSOFAudioDevice::sPlayUnmuteTimerFired(OSObject *owner, IOTimerEventSource *) {
+    IclSOFAudioDevice *self = OSDynamicCast(IclSOFAudioDevice, owner);
+    if (self) self->playUnmuteStep();
 }
 
 UInt32 IclSOFAudioDevice::getJackStateGated() {
