@@ -4,27 +4,29 @@ A macOS audio driver for the **Infinix INBOOK X2** (Intel Ice Lake-LP). It
 targets the machine's Intel **SOF** (Sound Open Firmware) audio DSP and its
 **ES8336** codec on SSP0.
 
-> ⚠️ **Experimental / work in progress — no audio yet.** PCI matching, SOF
-> firmware boot, and LPSS I2C2 (ESSX8326 @ 0x19) bring-up are implemented but
-> have not been validated on this unit. A first-pass ES8336 register init
-> (known-good values) is in place, but amp GPIO control, jack detection, and the
-> DSP audio graph/topology are not implemented, so playback and capture still
-> return `kIOReturnUnsupported`. This is an unofficial driver for unofficial
-> (Hackintosh) macOS installs, not affiliated with Apple, Intel, Infinix, or the
-> SOF project. Use at your own risk.
+> **Status (`v0.1.0b4`): Audible playback working on Internal Speakers and 3.5mm Headphone Jack.**
+> Validated on the Infinix INBOOK X2 under macOS 15 Sequoia: SOF (`sof-icl.ri`,
+> ABI 3.22.1) boots, LPSS I2C2 (`8086:34ea`) initializes ES8326/ES8336 (`0x19`),
+> the IPC3 playback pipeline (`HOST(2) -> BUFFER(3) -> SSP0(4)`) and host HDA
+> stream (`SD7`, tag 1) output audio to both **Internal Speakers** and the
+> **3.5mm Headphone Jack**, and ES8326 `0xFB` jack detection automatically
+> switches between them. Capture, HDMI, and sleep/wake validation are still
+> pending. This is an unofficial driver for unofficial (Hackintosh) macOS
+> installs, not affiliated with Apple, Intel, Infinix, or the SOF project. Use
+> at your own risk.
 
 ## Status
 
 | Area | State |
 |------|-------|
-| PCI match (`8086:34c8`) and DSP firmware boot | Implemented in code; **not yet validated on this unit** |
-| I2C2 (`8086:34ea`, `00:15.2`) controller bring-up + ES8336 probe (`0x19`) | Implemented in code (address/bus confirmed from ACPI/Linux report); **not yet validated on macOS** |
-| ES8336 register init / routing / jack detect | **Partial** (first-pass known-good register init + probe; no amp GPIO/jack detect/volume hooks yet) |
-| ICL topology (component/pipeline/PCM IDs, SSP0 DAI_CONFIG) | Decoded offline; **no IPC graph built yet** |
-| Playback | Returns `kIOReturnUnsupported` |
-| Capture | Returns `kIOReturnUnsupported` |
-| Sleep / wake DSP teardown | Implemented; untested on this machine |
-| HAL plugin | Builds; declares the `ICL SOF Audio` device; loading not yet verified |
+| PCI match (`8086:34c8`) and DSP firmware boot | **Working** (`sof-icl.ri` v2.2.0, ABI `3.22.1`, `UP=0x81000`, `DOWN=0xa0000`) |
+| I2C2 (`8086:34ea`, `00:15.2`) controller bring-up + ES8326/ES8336 (`0x19`) | **Working** (register init `0x00..0x5A` verified on hardware) |
+| Speaker / Headphone GPIO & 3.5mm jack auto-switch | **Working in `v0.1.0b4`** (`GPP_D17` / `GPP_D2` at `0xFD6D0000`; jack detect via ES8326 `0xFB`) |
+| ICL IPC3 topology (`HOST(2) -> BUF(3) -> SSP0(4)`, pipe 1) | **Working** (`DAI_CONFIG`, `PCM_PARAMS`, `TRIG_START` all succeed) |
+| Playback (Internal Speakers & 3.5mm Jack) | **Working in `v0.1.0b4`** (audible audio verified on hardware) |
+| Capture | Returns `kIOReturnUnsupported` (not implemented yet) |
+| Sleep / wake DSP teardown | Implemented; not yet validated on this machine |
+| HAL plugin (`IclSOFAudioPlugin.driver`) | **Working in `v0.1.0b4`** (dual output `'ispk'` / `'hdpn'` + auto-switch monitor) |
 
 The project was previously a Comet Lake driver for the HP Chromebook C1030.
 It has been converted to Ice Lake only; the Comet Lake target, RT5682/MAX98357A

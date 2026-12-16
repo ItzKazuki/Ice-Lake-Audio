@@ -5,14 +5,17 @@ hardware evidence comes from an Infinix INBOOK X2; see
 [the Infinix handoff](PORTING-INFINIX-INBOOK-X2.md) and the
 [Linux diagnostic report](reports/cmlsofaudio-linux-report-20261213-171008.txt).
 
-> **Status: M1 verified on hardware, M2 implemented but not yet audible-tested.**
+> **Status (`v0.1.0b4`): M1 & M2 playback verified on hardware (Internal Speakers + 3.5mm Jack).**
 > The kext boots `sof-icl.ri`, reaches `FW_READY` (ABI 3.22.1), brings up LPSS
-> I2C4 and programs the ES8336. Playback now builds the IPC3 graph
-> `HOST(2) -> BUFFER(3) -> DAI SSP0(4)` on pipeline 1, sends `DAI_CONFIG` and
-> `PCM_PARAMS`, and starts the host HDA stream (SD7, tag 1). Capture, jack
-> detection, HDMI, and the speaker-amp GPIO are not implemented.
-> `startCapture()` still returns `kIOReturnUnsupported`. Playback is not claimed
-> as working until a tone is heard on the actual machine.
+> I2C2 (`8086:34ea`) and programs ES8326/ES8336 (`0x19`). Playback builds the
+> IPC3 graph `HOST(2) -> BUFFER(3) -> DAI SSP0(4)` on pipeline 1, sends
+> `DAI_CONFIG` and `PCM_PARAMS`, and starts the host HDA stream (SD7, tag 1).
+> Audible audio is verified on both **Internal Speakers** (`GPP_D17=1, GPP_D2=1`
+> at `0xFD6D0000`) and the **3.5mm Headphone Jack** (`GPP_D17=0, GPP_D2=0`),
+> with automatic jack detection via ES8326 `0xFB` (`HPDET_STA`) and dual
+> `'ispk'` / `'hdpn'` data sources in `IclSOFAudioPlugin.driver`. Capture, HDMI,
+> and sleep/wake validation are not completed yet (`startCapture()` still returns
+> `kIOReturnUnsupported`).
 
 ## Current state of the tree
 
