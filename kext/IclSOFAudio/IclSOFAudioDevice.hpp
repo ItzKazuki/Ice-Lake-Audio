@@ -159,8 +159,8 @@ private:
     // touch DMA or DSP state.
     void     handleClamshellChangeGated(bool closed);
 
-    // Fast mute: DMA buffer bzero. Codec-side mute is not implemented for
-    // ES8336 yet. Called on the kIOMessageSystemWillSleep early notification
+    // Fast mute: DMA buffer bzero. The codec DAC mute (0x14) is handled by
+    // the stream start/stop anti-pop sequence, not here. Called on the kIOMessageSystemWillSleep early notification
     // and at shutdownDSP entry.
     void     fastMute();
 

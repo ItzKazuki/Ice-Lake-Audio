@@ -4381,8 +4381,8 @@ static OSStatus	IclSOF_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioO
 	{
 		//	clamshell mute: if the kext has set the clamshell-closed
 		//	flag, zero the HAL's mix buffer before converting it. Keeping
-		//	the DSP/DMA untouched avoids a StopIO/StartIO storm; the
-		//	codec-side ES8336 mute path is not implemented yet.
+		//	the DSP/DMA untouched avoids a StopIO/StartIO storm. The
+		//	codec DAC mute (0x14) is only used for start/stop anti-pop.
 		if(gFlagsBuffer != NULL &&
 		   gFlagsBuffer[kIclSOF_FlagOff_ClamshellMuted] != 0 &&
 		   ioMainBuffer != NULL)

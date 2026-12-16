@@ -33,7 +33,7 @@ x86_64, and the following system identity:
 | Audio controller | Ice Lake-LP SST, PCI `8086:34c8`, revision 30 |
 | PCI subsystem | Emdoor Digital Technology, `2782:1a21` |
 | Bound Linux driver | `sof-audio-pci-intel-icl` |
-| I2C controller of interest | Ice Lake-LP I2C #4, PCI `8086:34c5`, at `00:19.0` |
+| I2C controller of interest | Ice Lake-LP I2C #2, PCI `8086:34ea`, at `00:15.2` (codec `0x19`) |
 
 The report's audio controller ID is `8086:34c8`; the former Comet Lake project
 matched `8086:02c8`, which does not appear in the report.
@@ -83,10 +83,10 @@ re-registration.
 | Platform | Intel Comet Lake | Intel Ice Lake-LP |
 | Audio PCI ID | `8086:02c8` | `8086:34c8` |
 | DSP firmware | `sof-cml.ri` | `sof-icl.ri` |
-| Machine topology | Project-defined IPC3 pipelines | `sof-icl-es8336-ssp0.tplg` (not ported yet) |
-| Analog codec/path | RT5682 on SSP0; MAX98357A on SSP1 | ES8336 on SSP0 (not implemented yet) |
+| Machine topology | Project-defined IPC3 pipelines | `sof-icl-es8336-ssp0.tplg` (pipes 1 and 2 ported) |
+| Analog codec/path | RT5682 on SSP0; MAX98357A on SSP1 | ES8336 on SSP0 (implemented) |
 | Microphone evidence | Four-channel PDM DMIC | NHLT reports zero DMICs; ALSA card has capture |
-| I2C controller | `8086:02c5` | `8086:34c5` |
+| I2C controller | `8086:02c5` | `8086:34ea` |
 
 The matching SSP0 label does not mean that codec setup, clocking, firmware,
 topology, register programming, power sequencing, or GPIO polarity match. The

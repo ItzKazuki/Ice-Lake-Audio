@@ -5,20 +5,9 @@ hardware evidence comes from an Infinix INBOOK X2; see
 [the Infinix handoff](PORTING-INFINIX-INBOOK-X2.md) and the
 [Linux diagnostic report](reports/cmlsofaudio-linux-report-20261213-171008.txt).
 
-> **Status (`v0.1.0b5`): playback (Internal Speakers + 3.5mm Jack) and internal-mic capture verified on hardware.**
-> The kext boots `sof-icl.ri`, reaches `FW_READY` (ABI 3.22.1), brings up LPSS
-> I2C2 (`8086:34ea`) and programs ES8326/ES8336 (`0x19`). Playback builds the
-> IPC3 graph `HOST(2) -> BUFFER(3) -> DAI SSP0(4)` on pipeline 1, sends
-> `DAI_CONFIG` and `PCM_PARAMS`, and starts the host HDA stream (SD7, tag 1).
-> Audible audio is verified on both **Internal Speakers** (`GPP_D17=1, GPP_D2=1`
-> at `0xFD6D0000`) and the **3.5mm Headphone Jack** (`GPP_D17=0, GPP_D2=0`),
-> with automatic jack detection via ES8326 `0xFB` (`HPDET_STA`) and dual
-> `'ispk'` / `'hdpn'` data sources in `IclSOFAudioPlugin.driver`. Capture builds
-> pipeline 2 `DAI SSP0.IN(8) -> BUFFER(7) -> HOST(6)` on HDA input stream 0
-> (tag 1, stereo S32_LE) and records the internal microphone cleanly on both
-> channels. HDMI and sleep/wake validation are not completed yet. The
-> "Current state of the tree" section below predates `v0.1.0b2` and is kept for
-> history.
+> **Status (`v0.1.0b6`): playback (Internal Speakers + 3.5mm Jack), internal-mic
+> capture and sleep/wake verified on hardware (2026-12-16, macOS 15 Sequoia).**
+> HDMI audio and headset (TRRS) mic switching are not implemented.
 
 ## Current state of the tree
 
@@ -32,29 +21,30 @@ make -C kext        # -> kext/IclSOFAudio.kext
 make -C plugin      # -> plugin/IclSOFAudioPlugin.driver
 ```
 
-Implemented:
+Working on hardware:
 
-- `IclSOFAudio.kext` with PCI match `8086:34c8` and IOKit classes
-  `IclSOFAudioDevice` / `IclSOFAudioUserClient`.
-- `sof-icl.ri` embedded as `kext/IclSOFAudio/Firmware/sof-icl.ri`.
-- Firmware boot path (HDA controller reset, loader stream, ROM IPC, FW_READY,
-  mailbox parsing) adapted for ICL.
-- LPSS I2C4 controller (`8086:34c5`) bring-up.
-- `initES8336()` stub: initializes I2C only; no codec registers are written.
-- Sleep/wake teardown and re-init of the DSP.
-- HAL plugin under the `IclSOFAudio` identity, with the same client protocol as
-  before.
+- `IclSOFAudio.kext`, PCI match `8086:34c8`, classes `IclSOFAudioDevice` /
+  `IclSOFAudioUserClient`; `sof-icl.ri` embedded and booted to `FW_READY`
+  (ABI 3.22.1).
+- LPSS I2C2 controller `8086:34ea` (`00:15.2`) and the ES8326/ES8336 codec at
+  `0x19`, initialised in `initES8336()` with values from the Linux regmap
+  snapshot ([`reports/regmap-i2c-ESSX8326-00.txt`](reports/regmap-i2c-ESSX8326-00.txt)).
+- IPC3 playback pipeline 1 `HOST(2) -> BUFFER(3) -> SSP0(4)` (HDA SD7, tag 1)
+  and capture pipeline 2 `SSP0.IN(8) -> BUFFER(7) -> HOST(6)` (HDA input
+  stream 0, tag 1, stereo S32_LE).
+- Speaker / headphone GPIOs `GPP_D17` / `GPP_D2` at `0xFD6D0000`; jack detect
+  by polling ES8326 `0xFB`, with automatic `'ispk'` / `'hdpn'` switching.
+- Timer-based anti-pop: DAC `0x14` muted and amp off while idle; unmute 20 ms
+  after SSP0 starts, amp on 10 ms later; reverse order on stop.
+- HAL plugin with a soft limiter above 85% full scale (no fixed attenuation).
+- Sleep/wake: DSP and codec are torn down and re-initialised; speaker and mic
+  work immediately after wake.
 
 Not implemented:
 
-- Applying the decoded topology: component/pipeline/PCM IDs and the SSP0
-  DAI_CONFIG are known (see
-  [Target data collection](TARGET-DATA-COLLECTION.md#1-already-answered-by-the-shipped-topology)),
-  but no IPC graph is built yet.
-- ES8336 register initialization, speaker/headphone routing, jack detection.
-- Ice Lake GPIO resources for speaker enable and jack detect.
-- Capture conversion, including the measured channel map.
-- Any hardware load, sleep/wake, or audible-audio validation.
+- Headset (TRRS) microphone: input always uses the internal mic on MIC1; no
+  switch to MIC2.
+- HDMI / DisplayPort audio.
 
 ## Why this is not a PCI-ID-only change
 
@@ -67,9 +57,9 @@ Ice Lake differs from Comet Lake in every area that matters:
 | DSP firmware | `sof-cml.ri` | `sof-icl.ri` |
 | Topology | hand-authored IPC3 graph | `sof-icl-es8336-ssp0.tplg` |
 | Analog codec | RT5682 on SSP0 + MAX98357A on SSP1 | ES8336 on SSP0 |
-| I2C controller | `8086:02c5` (I2C4) | `8086:34c5` (I2C4) |
+| I2C controller | `8086:02c5` (I2C4) | `8086:34ea` (I2C2, `00:15.2`) |
 | Microphone | 4-channel PDM DMIC | NHLT reports **0 DMICs**; capture is codec-side |
-| GPIO | hard-coded PCH community address and pad | must come from ACPI / ICL GPIO |
+| GPIO | hard-coded PCH community address and pad | `GPP_D17` / `GPP_D2` at `0xFD6D0000` (from ACPI / Linux) |
 | Host capture format | 4ch S32 | topology limits it to 48 kHz, 2ch, S16/S24/S32_LE; measured map pending |
 
 The shared “SSP0” label does **not** mean the clocking, codec setup, topology,
@@ -159,71 +149,28 @@ register layout against the ICL Linux source first.
 
 ### 3. I2C controller and codec
 
-Current references:
-
-- `IclSOFAudioDevice::initI2C()` finds PCI `8086:34c5` and initializes the
-  DesignWare controller as master (7-bit address, fast mode).
-- `IclSOFAudioDevice::initES8336()` is a stub: it calls `initI2C()` and returns
-  `false` without touching codec registers.
-- `SOFAUDIO_CODEC_I2C_ADDR` is a placeholder `0x10` in
-  `kext/IclSOFAudio/IclSOFAudioConfig.hpp`.
-
-Remaining:
-
-- Confirm the I2C address from ACPI/`i2cdetect`; common ES8336 addresses are
-  `0x10`/`0x11`, but do not guess.
-- Port only the registers used by the Linux `es8336` + `sof_es8336` path.
-- Implement speaker/headphone routing and jack detection from the actual
-  machine driver/GPIO resources.
-- ES8336 uses an 8-bit register address and 8-bit data (`reg_bits = 8`,
-  `val_bits = 8`, `max_register = 0x53` in Linux `es8316.c`). The inherited
-  `i2cWrite16()` helper sends a 16-bit register address and is wrong for this
-  codec; replace it with an 8-bit register helper before writing any register.
-
-For the first milestone, a fixed output route with no jack hot-swap is
-acceptable. Add jack detection only after basic playback works.
+Done. `IclSOFAudioDevice::initI2C()` brings up the DesignWare controller at
+`8086:34ea` (I2C2) as master, and `initES8336()` programs the codec at `0x19`
+using 8-bit register / 8-bit data transfers. Speaker/headphone routing and jack
+detection are implemented (see GPIO below). Remaining: switching the ADC input
+to MIC2 when a headset is detected.
 
 ### 4. Topology and pipelines
 
-Current references:
-
-- `initDSP()` boots the firmware and then stops. No PIPELINE, COMP, PCM, or DAI
-  IPC is sent.
-- The old PIPE1/PIPE3/PIPE7 constants were removed from
-  `IclSOFAudioDevice.cpp`.
-
-Remaining:
-
-- Use the decoded `sof-icl-es8336-ssp0.tplg` values from
-  [Target data collection](TARGET-DATA-COLLECTION.md#1-already-answered-by-the-shipped-topology):
-  pipeline 1 playback / 2 capture, buffers 768 bytes, PGA and DAI UUIDs, and
-  the SSP0 hw config (I2S, 19.2 MHz MCLK, 2.4 MHz BCLK, 2 x 25-bit slots).
-  Do not reuse the old CML IDs even if the numeric values look plausible.
-- Start with **one SSP0 playback graph only**, for example:
-  `PCM host → buffer → SSP0 DAI → ES8336`.
-- Use the decoded DAI_CONFIG values: SSP index, MCLK, BCLK, frame format, TDM
-  slots, and sample format.
-- Do not instantiate the DMIC pipeline. The Infinix NHLT reports zero DMICs.
-- Defer HDMI pipelines until the analog path is stable. The report also shows
-  HDMI PCM6/7 `STREAM_PCM_PARAMS` failures under Linux; do not treat those as
-  evidence for or against the analog path.
-- Verify IPC3 register offsets and mailbox layout for ICL. They are likely
-  shared with the CNL/ICL HDA family, but “likely” is not a substitute for
-  checking the Linux source.
+Done for the analog path. The kext builds IPC3 pipeline 1 (playback,
+`HOST(2) -> BUFFER(3) -> SSP0(4)`) and pipeline 2 (capture,
+`SSP0.IN(8) -> BUFFER(7) -> HOST(6)`) from the decoded
+`sof-icl-es8336-ssp0.tplg` values in
+[Target data collection](TARGET-DATA-COLLECTION.md#1-already-answered-by-the-shipped-topology),
+and sends `DAI_CONFIG`, `PCM_PARAMS` and `TRIG_START`. The DMIC pipeline is not
+instantiated (the NHLT reports zero DMICs). HDMI pipelines are not built yet.
 
 ### 5. GPIO
 
-The old Comet Lake code mapped `0xFD6D0000` and programmed pad 52 for the
-MAX98357A; that code has been removed.
-
-Remaining:
-
-- Obtain the GPIO controller/pad from ACPI (`_DSD`, `GpioIo`, `GpioInt`) or the
-  matching Linux machine driver.
-- Identify which line enables the speaker amplifier and which line carries
-  headphone detection.
-- Keep the speaker disabled by default until the codec and SSP clock are
-  configured, to avoid pops or unexpected output.
+Done. Speaker enable and headphone routing use `GPP_D17` / `GPP_D2` on the
+community at `0xFD6D0000` (speakers `1/1`, headphones `0/0`). Headphone
+detection polls ES8326 `0xFB` (`HPDET_STA`). The speaker amp stays off while
+idle and is sequenced by the anti-pop timer.
 
 ### 6. Capture
 

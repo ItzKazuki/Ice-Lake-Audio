@@ -12,7 +12,7 @@ targets the machine's Intel **SOF** (Sound Open Firmware) audio DSP and its
 > **3.5mm Headphone Jack**, and ES8326 `0xFB` jack detection automatically
 > switches between them. The internal microphone records clean stereo through
 > the IPC3 capture pipeline (`SSP0.IN(8) -> BUFFER(7) -> HOST(6)`, HDA input
-> stream 0, tag 1). HDMI and sleep/wake validation are still pending. This is an unofficial driver for unofficial (Hackintosh) macOS
+> stream 0, tag 1). Sleep/wake is verified; HDMI audio and headset (TRRS) mic switching are still pending. This is an unofficial driver for unofficial (Hackintosh) macOS
 > installs, not affiliated with Apple, Intel, Infinix, or the SOF project. Use
 > at your own risk.
 
@@ -28,7 +28,9 @@ targets the machine's Intel **SOF** (Sound Open Firmware) audio DSP and its
 | Start/stop pop | **Fixed in `v0.1.0b6`** (verified on hardware 2026-12-16: DAC `0x14` muted and speaker amp off while idle; a workloop timer unmutes the DAC 20 ms after SSP0 starts and enables the amp 10 ms later, with no sleep in the StartIO path; on stop the amp goes off and the DAC mutes before SSP0 stops) |
 | Output level | **Raised in `volume-boost`** (verified on hardware 2026-12-16: removed the plugin's fixed x0.25 / -12 dB output attenuation; soft limiter above 85% full scale prevents hard clipping) |
 | Capture (internal mic) | **Working in `v0.1.0b5`** (verified on hardware 2026-12-16: clean audio on both channels; IPC3 pipe 2 `SSP0.IN(8) -> BUF(7) -> HOST(6)`, HDA input stream 0 tag 1, stereo S32_LE; ES8326 ADC unmute sequenced like Linux `es8326_mute()`) |
-| Sleep / wake DSP teardown | Implemented; not yet validated on this machine |
+| Sleep / wake DSP teardown | **Working** (verified on hardware 2026-12-16: manual sleep/wake; DSP and ES8326 re-initialise and speaker + mic work immediately after wake) |
+| Headset microphone (TRRS) | Not implemented (input always uses internal mic on MIC1) |
+| HDMI / DisplayPort audio | Not implemented |
 | HAL plugin (`IclSOFAudioPlugin.driver`) | **Working in `v0.1.0b4`** (dual output `'ispk'` / `'hdpn'` + auto-switch monitor) |
 
 The project was previously a Comet Lake driver for the HP Chromebook C1030.
@@ -148,16 +150,17 @@ from other Ice Lake laptops.
 | Item | Current state |
 |---|---|
 | ES8336 7-bit I2C address | Confirmed `0x19` (I2C2, `ESSX8326`); code updated |
-| ES8336 register init / routing sequence | Not implemented; per Linux `es8316.c` the codec uses 8-bit register addresses and 8-bit data (Linux regmap snapshot available in `reports/icl-target-data-20261214-125132/i2c/regmap-i2c-ESSX8326-00.txt`) |
-| Speaker / headphone amp GPIO (ACPI) | ACPI `_CRS` exposes 3 GpioIo + 1 GpioInt (pin indices 0) for `ESSX8326` on `I2C2`; Linux reports GPIO lines `speakers-enable`=145 and `headphone-enable`=130 (active-low) — exact ACPI-pin-to-line mapping still to be confirmed |
-| Headphone detect / jack event | GpioInt present in ACPI (`ESSX8326`); polarity/behavior not yet confirmed |
+| ES8336 register init / routing sequence | Implemented in `initES8336()` (8-bit register / 8-bit data; values from the Linux regmap snapshot [`docs/reports/regmap-i2c-ESSX8326-00.txt`](docs/reports/regmap-i2c-ESSX8326-00.txt)) |
+| Speaker / headphone amp GPIO (ACPI) | Resolved: `GPP_D17` / `GPP_D2` at `0xFD6D0000` (speakers `1/1`, headphones `0/0`), verified on hardware |
+| Headphone detect / jack event | Resolved: polled via ES8326 `0xFB` (`HPDET_STA`); auto-switch verified on hardware |
 | Capture channel map | Verified in `v0.1.0b5`: stereo pass-through records the internal mic on both channels |
-| DSP BARs, MSI capability, register offsets | Not captured yet |
-| Kext/plugin behaviour on macOS 15 | No validation recorded in this repository |
-| Suspend/resume behaviour | Untested |
+| DSP BARs, MSI capability, register offsets | Not captured; not needed, driver works |
+| Kext/plugin behaviour on macOS 15 | Validated on hardware (playback, capture, jack switch, sleep/wake) |
+| Suspend/resume behaviour | Manual sleep/wake verified 2026-12-16 |
 
-The owner has collected ACPI/I2C/GPIO/register data that is not committed yet;
-until it lands here, these rows stay unknown.
+The ES8326 register snapshot used for codec init is committed under
+[`docs/reports/`](docs/reports/). Other raw captures (ACPI tables and machine
+identifiers) are kept out of the repository on purpose.
 
 ## Architecture
 
@@ -166,8 +169,9 @@ Two components, mirroring how CoreAudio expects a driver to be layered:
 - **`kext/`** — `IclSOFAudio.kext`, a kernel driver (IOKit/IOService). Boots the
   SOF DSP, loads `sof-icl.ri` (embedded at build time), brings up the LPSS I2C
   controller for the codec, and publishes shared buffers to the HAL plugin over
-  an `IOUserClient`. Playback and capture are explicit stubs until the ICL
-  topology is ported.
+  an `IOUserClient`. It builds the IPC3 playback (pipe 1) and capture (pipe 2)
+  pipelines, programs the ES8326, drives the speaker/headphone GPIOs and polls
+  jack detect.
 - **`plugin/`** — `IclSOFAudioPlugin.driver`, a CoreAudio **AudioServerPlugIn**
   (HAL plugin, user space) derived from Apple's *NullAudio* sample. It exposes
   the device to CoreAudio and talks to the kext over an `IOUserClient` and shared
@@ -237,14 +241,15 @@ The short version; details and acceptance criteria are in
 1. ~~Decode `sof-icl-es8336-ssp0.tplg` and extract component/pipeline/PCM IDs
    plus the SSP0 DAI_CONFIG.~~ Done offline; values are recorded in
    [`docs/TARGET-DATA-COLLECTION.md`](docs/TARGET-DATA-COLLECTION.md).
-2. Commit the collected ACPI/I2C/GPIO/register data, then port ES8336
-   initialization and routing from Linux `es8316.c` / `sof_es8336.c` using the
-   confirmed address and sequences.
-3. Map Ice Lake GPIOs for speaker enable and jack detect (do not reuse Comet
-   Lake GPIO bases).
+2. ~~Port ES8336 initialization and routing using the confirmed address and
+   the Linux regmap values.~~ Done (`initES8336()`).
+3. ~~Map Ice Lake GPIOs for speaker enable and jack detect.~~ Done (`GPP_D17` /
+   `GPP_D2`, jack detect via ES8326 `0xFB`).
 4. ~~Confirm the capture channel map and update the HAL plugin conversion.~~ Done in `v0.1.0b5`.
-5. Validate load, playback, capture, and sleep/wake on the unit running
-   macOS 15 Sequoia.
+5. ~~Validate load, playback, capture, and sleep/wake on the unit running
+   macOS 15 Sequoia.~~ Done (verified 2026-12-16).
+6. Headset mic (MIC2) switching when a TRRS headset is plugged in.
+7. HDMI audio.
 
 ## Linux hardware diagnostics
 

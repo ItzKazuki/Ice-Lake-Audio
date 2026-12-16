@@ -76,7 +76,7 @@ extern "C" const unsigned long long sof_fw_size;
 // PCI Config registers
 #define PCI_TCSEL           0x44    // Traffic Class Select
 
-// DesignWare I2C controller registers (BAR0 of the LPSS I2C4 controller)
+// DesignWare I2C controller registers (BAR0 of the LPSS I2C2 controller, 8086:34ea)
 #define DW_IC_CON           0x00
 #define DW_IC_TAR           0x04
 #define DW_IC_DATA_CMD      0x10
@@ -101,8 +101,9 @@ extern "C" const unsigned long long sof_fw_size;
 #define DW_IC_DATA_CMD_RESTART 0x0400   // restart before this byte
 
 // ==================== ES8336 codec ====================
-// ES8336 register addresses and initialization are not implemented yet; see
-// initES8336().
+// ES8326/ES8336 register init (values from the Linux regmap snapshot), DAC
+// mute (0x14) for start/stop anti-pop, ADC unmute and 0xFB jack detect are
+// implemented in initES8336() and the stream start/stop paths.
 
 // SRAM
 #define SRAM_WIN(n)         (0x80000 + (n) * 0x20000)
@@ -1108,8 +1109,8 @@ done:
 
 // ==================== Power Management ====================
 
-// Fast mute: DMA-buffer bzero. ES8336 has no codec mute path in this driver
-// yet, so there is nothing else to silence.
+// Fast mute: DMA-buffer bzero only. The codec DAC mute (0x14) is driven by the
+// stream start/stop anti-pop sequence, not by this path.
 void IclSOFAudioDevice::fastMute() {
     if (sharedDmaBuf) {
         bzero(sharedDmaBuf->getBytesNoCopy(), kIclSOF_BufferSize);
