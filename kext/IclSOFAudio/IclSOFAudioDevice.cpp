@@ -194,6 +194,7 @@ bool IclSOFAudioDevice::init(OSDictionary *d) {
     dspBoxOff = 0; hostBoxOff = 0;
     hwReady = false; isPlaying = false; isCapturing = false;
     pipelineUp = false; activePlaybackHost = 0;
+    activeOutputRoute = 0; lastJackState = -1;
     commandGate = nullptr; rootDomain = nullptr; powerNotifier = nullptr;
     sharedDmaBuf = nullptr; sharedBdlBuf = nullptr;
     capDmaBuf = nullptr; capBdlBuf = nullptr;
@@ -594,7 +595,7 @@ bool IclSOFAudioDevice::initES8336() {
 
 // Drive Ice Lake-LP PCH GPIO Community 1 (0xFD6D0000) GPP_D pad 17 (Linux
 // line 145, active-low) from DSDT.aml GPCL[3]: HOSTSW_OWN=0xB4, PADBAR=0x780.
-void IclSOFAudioDevice::setSpeakerAmp(bool enable) {
+void IclSOFAudioDevice::setAudioGpio(bool spkHigh, bool hpHigh) {
     IOMemoryDescriptor *desc = IOMemoryDescriptor::withPhysicalAddress(
         0xFD6D0000ULL, 0x1000, kIODirectionInOut);
     if (!desc) {
@@ -626,9 +627,8 @@ void IclSOFAudioDevice::setSpeakerAmp(bool enable) {
         return rd32(gpio, off);
     };
 
-    // Test remaining untested combination: D17=1, D2=1 when active.
-    UInt32 readback = setPad(pad17Off, before, enable);
-    UInt32 d2After  = setPad(pad2Off, d2Before, enable);
+    UInt32 readback = setPad(pad17Off, before, spkHigh);
+    UInt32 d2After  = setPad(pad2Off, d2Before, hpHigh);
 
     char prop[128];
     snprintf(prop, sizeof(prop), "D17: 0x%08x->0x%08x, D2: 0x%08x->0x%08x",
@@ -638,6 +638,47 @@ void IclSOFAudioDevice::setSpeakerAmp(bool enable) {
 
     map->release();
     desc->release();
+}
+
+void IclSOFAudioDevice::setSpeakerAmp(bool enable) {
+    setAudioGpio(enable, enable);
+}
+
+// Read Ice Lake-LP PCH GPIO Community 1 (0xFD6D0000) GPP_D pad 1 (0x0790,
+// Linux gpio-129, ESSX GpioInt(0)) and ES8326 0xFB (HPDET_STA).
+UInt32 IclSOFAudioDevice::readJackGpio() {
+    IOMemoryDescriptor *desc = IOMemoryDescriptor::withPhysicalAddress(
+        0xFD6D0000ULL, 0x1000, kIODirectionInOut);
+    if (!desc) return 0;
+    IOMemoryMap *map = desc->map(kIOMapInhibitCache);
+    if (!map) {
+        desc->release();
+        return 0;
+    }
+    volatile UInt8 *gpio = (volatile UInt8 *)map->getVirtualAddress();
+    const UInt32 pad1Off = 0x0780 + 1U * 16U;  // 0x0790 (GPP_D1)
+    UInt32 dw0 = rd32(gpio, pad1Off);
+    UInt32 rx = (dw0 >> 1) & 1U;               // GPIORXSTATE
+    map->release();
+    desc->release();
+
+    UInt8 fb = 0, fc = 0;
+    if (hwReady && i2cBase) {
+        fb = i2cRead8(0xFB);
+        fc = i2cRead8(0xFC);
+    }
+
+    UInt32 plugged = (rx != 0 || (fb & 0x03U) != 0) ? 1U : 0U;
+    static UInt8 lastFb = 0xFF;
+    if ((SInt8)plugged != lastJackState || fb != lastFb) {
+        lastFb = fb;
+        char jprop[96];
+        snprintf(jprop, sizeof(jprop), "GPP_D1=0x%08x(rx=%u) fb=0x%02x fc=0x%02x",
+                 dw0, rx, fb, fc);
+        setProperty("Jack-GPIO", jprop);
+        IOLog("IclSOFAudio: Jack-GPIO %s\n", jprop);
+    }
+    return plugged;
 }
 
 // ==================== DSP Init (called from start and wake) ====================
@@ -1717,6 +1758,33 @@ UInt32 IclSOFAudioDevice::getCapturePosition() {
 // are intentionally NOT gated — they are high-frequency, side-effect-free
 // reads (DPIB register / two-bool check) and don't touch DSP state.
 
+IOReturn IclSOFAudioDevice::setOutputRouteGated(UInt32 route) {
+    activeOutputRoute = (route != 0) ? 1U : 0U;
+    if (activeOutputRoute == 0) {
+        // Internal Speakers: D17=1, D2=1
+        setAudioGpio(true, true);
+        setProperty("Output-Route", "Internal Speakers");
+    } else {
+        // Headphones: mute internal speaker amp (D17=0), enable HP (D2=0)
+        setAudioGpio(false, false);
+        setProperty("Output-Route", "Headphones");
+    }
+    return kIOReturnSuccess;
+}
+
+UInt32 IclSOFAudioDevice::getJackStateGated() {
+    UInt32 rx = readJackGpio();
+    if ((SInt8)rx != lastJackState) {
+        lastJackState = (SInt8)rx;
+        if (flagsBuf) {
+            UInt8 *fp = (UInt8 *)flagsBuf->getBytesNoCopy();
+            if (fp) fp[kIclSOF_FlagOff_JackConnected] = (UInt8)(rx ? 1 : 0);
+        }
+        setOutputRouteGated(rx ? 1U : 0U);
+    }
+    return rx;
+}
+
 IOReturn IclSOFAudioDevice::s_startPlayback(OSObject *o, void *, void *, void *, void *) {
     return static_cast<IclSOFAudioDevice *>(o)->startPlaybackGated();
 }
@@ -1728,6 +1796,14 @@ IOReturn IclSOFAudioDevice::s_startCapture (OSObject *o, void *, void *, void *,
 }
 IOReturn IclSOFAudioDevice::s_stopCapture  (OSObject *o, void *, void *, void *, void *) {
     return static_cast<IclSOFAudioDevice *>(o)->stopCaptureGated();
+}
+IOReturn IclSOFAudioDevice::s_setOutputRoute(OSObject *o, void *a0, void *, void *, void *) {
+    return static_cast<IclSOFAudioDevice *>(o)->setOutputRouteGated((UInt32)(uintptr_t)a0);
+}
+IOReturn IclSOFAudioDevice::s_getJackState(OSObject *o, void *a0, void *, void *, void *) {
+    UInt32 *out = (UInt32 *)a0;
+    if (out) *out = static_cast<IclSOFAudioDevice *>(o)->getJackStateGated();
+    return kIOReturnSuccess;
 }
 
 IOReturn IclSOFAudioDevice::startPlayback() {
@@ -1746,6 +1822,16 @@ IOReturn IclSOFAudioDevice::stopCapture() {
     if (!commandGate) return kIOReturnNotReady;
     return commandGate->runAction(&s_stopCapture);
 }
+IOReturn IclSOFAudioDevice::setOutputRoute(UInt32 route) {
+    if (!commandGate) return kIOReturnNotReady;
+    return commandGate->runAction(&s_setOutputRoute, (void *)(uintptr_t)route);
+}
+UInt32 IclSOFAudioDevice::getJackState() {
+    if (!commandGate) return 0;
+    UInt32 state = 0;
+    commandGate->runAction(&s_getJackState, &state);
+    return state;
+}
 
 // ==================== IOUserClient ====================
 
@@ -1756,9 +1842,11 @@ const IOExternalMethodDispatch IclSOFAudioUserClient::sMethods[kIclSOF_MethodCou
     [kIclSOF_StopPlayback]   = { (IOExternalMethodAction)sStop,       0, 0, 0, 0 },
     [kIclSOF_GetPosition]    = { (IOExternalMethodAction)sGetPos,     0, 0, 1, 0 },
     [kIclSOF_UpdateSPIB]     = { (IOExternalMethodAction)sUpdateSPIB, 1, 0, 0, 0 },
-    [kIclSOF_StartCapture]   = { (IOExternalMethodAction)sStartCap,   0, 0, 0, 0 },
-    [kIclSOF_StopCapture]    = { (IOExternalMethodAction)sStopCap,    0, 0, 0, 0 },
-    [kIclSOF_GetCapPosition] = { (IOExternalMethodAction)sGetCapPos,  0, 0, 1, 0 },
+    [kIclSOF_StartCapture]   = { (IOExternalMethodAction)sStartCap,       0, 0, 0, 0 },
+    [kIclSOF_StopCapture]    = { (IOExternalMethodAction)sStopCap,        0, 0, 0, 0 },
+    [kIclSOF_GetCapPosition] = { (IOExternalMethodAction)sGetCapPos,      0, 0, 1, 0 },
+    [kIclSOF_SetOutputRoute] = { (IOExternalMethodAction)sSetOutputRoute, 1, 0, 0, 0 },
+    [kIclSOF_GetJackState]   = { (IOExternalMethodAction)sGetJackState,   0, 0, 1, 0 },
 };
 
 bool IclSOFAudioUserClient::initWithTask(task_t owningTask, void *securityToken, UInt32 type) {
@@ -1827,5 +1915,13 @@ IOReturn IclSOFAudioUserClient::sStopCap(IclSOFAudioUserClient *t, void *r, IOEx
 IOReturn IclSOFAudioUserClient::sGetCapPos(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
     if (!t->device) return kIOReturnNotReady;
     a->scalarOutput[0] = t->device->getCapturePosition();
+    return kIOReturnSuccess;
+}
+IOReturn IclSOFAudioUserClient::sSetOutputRoute(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
+    return t->device ? t->device->setOutputRoute((UInt32)a->scalarInput[0]) : kIOReturnNotReady;
+}
+IOReturn IclSOFAudioUserClient::sGetJackState(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a) {
+    if (!t->device) return kIOReturnNotReady;
+    a->scalarOutput[0] = t->device->getJackState();
     return kIOReturnSuccess;
 }

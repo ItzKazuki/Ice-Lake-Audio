@@ -210,10 +210,13 @@ static mach_vm_size_t			gSharedBufferSize				= 0;
 #define kIclSOF_StartCapture	4
 #define kIclSOF_StopCapture		5
 #define kIclSOF_GetCapPosition	6
+#define kIclSOF_SetOutputRoute	7
+#define kIclSOF_GetJackState	8
 #define kIclSOF_MemPlayback		0
 #define kIclSOF_MemCapture		1
 #define kIclSOF_MemFlags		2       // coordination flags page
 #define kIclSOF_FlagOff_ClamshellMuted	0   // byte offset inside flags page
+#define kIclSOF_FlagOff_JackConnected	1   // byte offset inside flags page
 #define kIclSOF_BufferFrames	16384
 #define kIclSOF_BytesPerFrame	4
 #define kIclSOF_BufferSize		(kIclSOF_BufferFrames * kIclSOF_BytesPerFrame)
@@ -237,10 +240,13 @@ static bool						gMute_Output_Master_Value		= false;
 static UInt64					gHWClock_TotalFrames			= 0;
 static UInt32					gHWClock_LastDPIBFrames			= 0;
 
-static const UInt32				kDataSource_NumberItems			= 1;
-#define							kDataSource_ItemNamePattern		"Internal Speaker"
+static const UInt32				kDataSource_Input_NumberItems	= 1;
+static const UInt32				kDataSource_Output_NumberItems	= 2;
+#define							kIclSOF_DataSource_Speaker		0x6973706B	/* 'ispk' */
+#define							kIclSOF_DataSource_Headphones	0x6864706E	/* 'hdpn' */
 static UInt32					gDataSource_Input_Master_Value	= 0;
-static UInt32					gDataSource_Output_Master_Value	= 0;
+static UInt32					gDataSource_Output_Master_Value	= kIclSOF_DataSource_Speaker;
+static int						gJackMonitorStarted				= 0;
 
 //==================================================================================================
 #pragma mark -
@@ -453,6 +459,59 @@ Done:
 
 #pragma mark Basic Operations
 
+static void* IclSOF_JackMonitorThread(void* inArg)
+{
+	#pragma unused(inArg)
+	UInt32 lastJack = 0xFFFFFFFFU;
+	for(;;)
+	{
+		if(gKextConnection == 0)
+		{
+			io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault,
+				IOServiceMatching("IclSOFAudioDevice"));
+			if(service != 0)
+			{
+				IOServiceOpen(service, mach_task_self(), 0, &gKextConnection);
+				IOObjectRelease(service);
+			}
+		}
+		if(gKextConnection != 0)
+		{
+			uint64_t jackVal = 0;
+			uint32_t outCount = 1;
+			kern_return_t kr = IOConnectCallScalarMethod(gKextConnection, kIclSOF_GetJackState, NULL, 0, &jackVal, &outCount);
+			if(kr == KERN_SUCCESS)
+			{
+				UInt32 jack = (jackVal != 0) ? 1U : 0U;
+				if(jack != lastJack)
+				{
+					lastJack = jack;
+					UInt32 targetItem = jack ? kIclSOF_DataSource_Headphones : kIclSOF_DataSource_Speaker;
+					Boolean changed = false;
+					pthread_mutex_lock(&gPlugIn_StateMutex);
+					if(gDataSource_Output_Master_Value != targetItem)
+					{
+						gDataSource_Output_Master_Value = targetItem;
+						changed = true;
+					}
+					pthread_mutex_unlock(&gPlugIn_StateMutex);
+					if(changed && gPlugIn_Host != NULL)
+					{
+						AudioObjectPropertyAddress addr = {
+							kAudioSelectorControlPropertyCurrentItem,
+							kAudioObjectPropertyScopeGlobal,
+							kAudioObjectPropertyElementMain
+						};
+						gPlugIn_Host->PropertiesChanged(gPlugIn_Host, kObjectID_DataSource_Output_Master, 1, &addr);
+					}
+				}
+			}
+		}
+		usleep(500000);
+	}
+	return NULL;
+}
+
 static OSStatus	IclSOF_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerPlugInHostRef inHost)
 {
 	//	The job of this method is, as the name implies, to get the driver initialized. One specific
@@ -513,6 +572,16 @@ static OSStatus	IclSOF_Initialize(AudioServerPlugInDriverRef inDriver, AudioServ
 	Float64 theHostClockFrequency = theTimeBaseInfo.denom / theTimeBaseInfo.numer;
 	theHostClockFrequency *= 1000000000.0;
 	gDevice_HostTicksPerFrame = theHostClockFrequency / gDevice_SampleRate;
+
+	if(!gJackMonitorStarted)
+	{
+		pthread_t tid;
+		if(pthread_create(&tid, NULL, IclSOF_JackMonitorThread, NULL) == 0)
+		{
+			pthread_detach(tid);
+			gJackMonitorStarted = 1;
+		}
+	}
 	
 Done:
 	return theAnswer;
@@ -3316,7 +3385,7 @@ static OSStatus	IclSOF_GetControlPropertyDataSize(AudioServerPlugInDriverRef inD
 					break;
 
 				case kAudioSelectorControlPropertyAvailableItems:
-					*outDataSize = kDataSource_NumberItems * sizeof(UInt32);
+					*outDataSize = ((inObjectID == kObjectID_DataSource_Input_Master) ? kDataSource_Input_NumberItems : kDataSource_Output_NumberItems) * sizeof(UInt32);
 					break;
 
 				case kAudioSelectorControlPropertyItemName:
@@ -3609,25 +3678,30 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 
 				case kAudioSelectorControlPropertyAvailableItems:
 					//	This returns the IDs for all the items the data source control supports.
-					
-					//	Calculate the number of items that have been requested. Note that this
-					//	number is allowed to be smaller than the actual size of the list. In such
-					//	case, only that number of items will be returned
 					theNumberItemsToFetch = inDataSize / sizeof(UInt32);
-					
-					//	clamp it to the number of items we have
-					if(theNumberItemsToFetch > kDataSource_NumberItems)
+					if(inObjectID == kObjectID_DataSource_Input_Master)
 					{
-						theNumberItemsToFetch = kDataSource_NumberItems;
+						if(theNumberItemsToFetch > kDataSource_Input_NumberItems)
+						{
+							theNumberItemsToFetch = kDataSource_Input_NumberItems;
+						}
+						for(theItemIndex = 0; theItemIndex < theNumberItemsToFetch; ++theItemIndex)
+						{
+							((UInt32*)outData)[theItemIndex] = theItemIndex;
+						}
 					}
-					
-					//	fill out the return array
-					for(theItemIndex = 0; theItemIndex < theNumberItemsToFetch; ++theItemIndex)
+					else
 					{
-						((UInt32*)outData)[theItemIndex] = theItemIndex;
+						static const UInt32 kOutputItems[2] = { kIclSOF_DataSource_Speaker, kIclSOF_DataSource_Headphones };
+						if(theNumberItemsToFetch > kDataSource_Output_NumberItems)
+						{
+							theNumberItemsToFetch = kDataSource_Output_NumberItems;
+						}
+						for(theItemIndex = 0; theItemIndex < theNumberItemsToFetch; ++theItemIndex)
+						{
+							((UInt32*)outData)[theItemIndex] = kOutputItems[theItemIndex];
+						}
 					}
-					
-					//	report how much we wrote
 					*outDataSize = theNumberItemsToFetch * sizeof(UInt32);
 					break;
 
@@ -3635,10 +3709,28 @@ static OSStatus	IclSOF_GetControlPropertyData(AudioServerPlugInDriverRef inDrive
 					//	This returns the user-readable name for the selector item in the qualifier
 					FailWithAction(inDataSize < sizeof(CFStringRef), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: not enough space for the return value of kAudioSelectorControlPropertyItemName for the data source control");
 					FailWithAction(inQualifierDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_GetControlPropertyData: wrong size for the qualifier of kAudioSelectorControlPropertyItemName for the data source control");
-					FailWithAction(*((const UInt32*)inQualifierData) >= kDataSource_NumberItems, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetControlPropertyData: the item in the qualifier is not valid for kAudioSelectorControlPropertyItemName for the data source control");
-					*((CFStringRef*)outData) = CFStringCreateCopy(NULL,
-					(inObjectID == kObjectID_DataSource_Input_Master)
-					? CFSTR("Internal Microphone") : CFSTR("Internal Speaker"));
+					if(inObjectID == kObjectID_DataSource_Input_Master)
+					{
+						FailWithAction(*((const UInt32*)inQualifierData) >= kDataSource_Input_NumberItems, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_GetControlPropertyData: invalid input data source item");
+						*((CFStringRef*)outData) = CFStringCreateCopy(NULL, CFSTR("Internal Microphone"));
+					}
+					else
+					{
+						UInt32 itemID = *((const UInt32*)inQualifierData);
+						if(itemID == kIclSOF_DataSource_Speaker)
+						{
+							*((CFStringRef*)outData) = CFStringCreateCopy(NULL, CFSTR("Internal Speakers"));
+						}
+						else if(itemID == kIclSOF_DataSource_Headphones)
+						{
+							*((CFStringRef*)outData) = CFStringCreateCopy(NULL, CFSTR("Headphones"));
+						}
+						else
+						{
+							theAnswer = kAudioHardwareIllegalOperationError;
+							goto Done;
+						}
+					}
 					*outDataSize = sizeof(CFStringRef);
 					break;
 
@@ -3828,13 +3920,11 @@ static OSStatus	IclSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDrive
 			switch(inAddress->mSelector)
 			{
 				case kAudioSelectorControlPropertyCurrentItem:
-					//	For selector controls, we check to make sure the requested value is in the
-					//	available items list and just store the value.
 					FailWithAction(inDataSize != sizeof(UInt32), theAnswer = kAudioHardwareBadPropertySizeError, Done, "IclSOF_SetControlPropertyData: wrong size for the data for kAudioSelectorControlPropertyCurrentItem");
-					FailWithAction(*((const UInt32*)inData) >= kDataSource_NumberItems, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetControlPropertyData: requested item not in available items list for kAudioSelectorControlPropertyCurrentItem");
-					pthread_mutex_lock(&gPlugIn_StateMutex);
 					if(inObjectID == kObjectID_DataSource_Input_Master)
 					{
+						FailWithAction(*((const UInt32*)inData) >= kDataSource_Input_NumberItems, theAnswer = kAudioHardwareIllegalOperationError, Done, "IclSOF_SetControlPropertyData: requested item not in available items list for kAudioSelectorControlPropertyCurrentItem");
+						pthread_mutex_lock(&gPlugIn_StateMutex);
 						if(gDataSource_Input_Master_Value != *((const UInt32*)inData))
 						{
 							gDataSource_Input_Master_Value = *((const UInt32*)inData);
@@ -3843,19 +3933,30 @@ static OSStatus	IclSOF_SetControlPropertyData(AudioServerPlugInDriverRef inDrive
 							outChangedAddresses[0].mScope = kAudioObjectPropertyScopeGlobal;
 							outChangedAddresses[0].mElement = kAudioObjectPropertyElementMain;
 						}
+						pthread_mutex_unlock(&gPlugIn_StateMutex);
 					}
 					else
 					{
-						if(gDataSource_Output_Master_Value != *((const UInt32*)inData))
+						UInt32 requestedItem = *((const UInt32*)inData);
+						FailWithAction(requestedItem != kIclSOF_DataSource_Speaker && requestedItem != kIclSOF_DataSource_Headphones,
+							theAnswer = kAudioHardwareIllegalOperationError, Done,
+							"IclSOF_SetControlPropertyData: requested output item not in available items list");
+						pthread_mutex_lock(&gPlugIn_StateMutex);
+						if(gDataSource_Output_Master_Value != requestedItem)
 						{
-							gDataSource_Output_Master_Value = *((const UInt32*)inData);
+							gDataSource_Output_Master_Value = requestedItem;
 							*outNumberPropertiesChanged = 1;
 							outChangedAddresses[0].mSelector = kAudioSelectorControlPropertyCurrentItem;
 							outChangedAddresses[0].mScope = kAudioObjectPropertyScopeGlobal;
 							outChangedAddresses[0].mElement = kAudioObjectPropertyElementMain;
 						}
+						pthread_mutex_unlock(&gPlugIn_StateMutex);
+						if(gKextConnection != 0)
+						{
+							uint64_t route = (requestedItem == kIclSOF_DataSource_Headphones) ? 1ULL : 0ULL;
+							IOConnectCallScalarMethod(gKextConnection, kIclSOF_SetOutputRoute, &route, 1, NULL, NULL);
+						}
 					}
-					pthread_mutex_unlock(&gPlugIn_StateMutex);
 					break;
 				
 				default:

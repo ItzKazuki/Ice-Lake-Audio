@@ -20,7 +20,9 @@ enum {
     kIclSOF_StartCapture   = 4,
     kIclSOF_StopCapture    = 5,
     kIclSOF_GetCapPosition = 6,
-    kIclSOF_MethodCount    = 7
+    kIclSOF_SetOutputRoute = 7,
+    kIclSOF_GetJackState   = 8,
+    kIclSOF_MethodCount    = 9
 };
 
 // Shared buffer memory types for clientMemoryForType
@@ -38,6 +40,7 @@ enum {
 
 // Byte offsets within the kIclSOF_MemFlags page.
 #define kIclSOF_FlagOff_ClamshellMuted  0
+#define kIclSOF_FlagOff_JackConnected   1
 
 #define kIclSOF_BufferFrames    16384
 #define kIclSOF_BytesPerFrame   4       // S16 stereo (playback)
@@ -74,6 +77,8 @@ public:
     IOReturn startCapture();
     IOReturn stopCapture();
     UInt32   getCapturePosition();
+    IOReturn setOutputRoute(UInt32 route);
+    UInt32   getJackState();
     IOBufferMemoryDescriptor *getCaptureBuffer() { return capDmaBuf; }
 
 private:
@@ -96,6 +101,8 @@ private:
     bool isCapturing;
     bool pipelineUp;           // reply: playback pipeline created on the DSP
     UInt32 activePlaybackHost;  // comp_id of active playback pipeline HOST
+    UInt32 activeOutputRoute;   // 0 = Internal Speakers, 1 = Headphones
+    SInt8 lastJackState;        // -1 = uninitialized, 0 = unplugged, 1 = plugged
 
     // ---- SOF IPC3 plumbing (see IclSOFAudioIPC.hpp) ----
     void     mboxWrite(UInt32 off, const void *src, UInt32 size);
@@ -151,6 +158,10 @@ private:
     static IOReturn s_stopPlayback (OSObject *o, void *, void *, void *, void *);
     static IOReturn s_startCapture (OSObject *o, void *, void *, void *, void *);
     static IOReturn s_stopCapture  (OSObject *o, void *, void *, void *, void *);
+    static IOReturn s_setOutputRoute(OSObject *o, void *a0, void *, void *, void *);
+    static IOReturn s_getJackState  (OSObject *o, void *a0, void *, void *, void *);
+    IOReturn setOutputRouteGated(UInt32 route);
+    UInt32 getJackStateGated();
     static IOReturn s_handleWillSleep(OSObject *o, void *, void *, void *, void *);
     static IOReturn s_handleClamshellChange(OSObject *o, void *closed, void *, void *, void *);
 
@@ -179,7 +190,9 @@ private:
     bool i2cUpdate8(UInt8 reg, UInt8 mask, UInt8 val);
     bool initCodec();
     bool initES8336();
+    void setAudioGpio(bool spkHigh, bool hpHigh);
     void setSpeakerAmp(bool enable);
+    UInt32 readJackGpio();
 
     // Playback shared DMA buffer
     IOBufferMemoryDescriptor *sharedDmaBuf;
@@ -219,6 +232,8 @@ private:
     static IOReturn sStartCap(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
     static IOReturn sStopCap(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
     static IOReturn sGetCapPos(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sSetOutputRoute(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
+    static IOReturn sGetJackState(IclSOFAudioUserClient *t, void *r, IOExternalMethodArguments *a);
     static const IOExternalMethodDispatch sMethods[kIclSOF_MethodCount];
 };
 
